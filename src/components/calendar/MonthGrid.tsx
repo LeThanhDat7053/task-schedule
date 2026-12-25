@@ -1,8 +1,12 @@
-// Lưới tháng 6×7: chấm màu theo ưu tiên, chạm để chọn ngày
+// Lưới tháng: mỗi ngày hiện tên việc theo màu danh mục, chạm để chọn ngày
 import { addDays, format, isSameMonth, isToday, startOfMonth, startOfWeek } from 'date-fns';
 import { toDateKey } from '@/lib/recurrence';
-import { cn, PRIORITY_META, WEEKDAY_SHORT } from '@/lib/utils';
+import { cn, WEEKDAY_SHORT } from '@/lib/utils';
+import { useSettings } from '@/stores/settingsStore';
 import type { TaskOccurrence } from '@/types';
+import { useEventStyle, useIsDayOff } from './shared';
+
+const MAX_PILLS = 2;
 
 export function monthGridRange(month: Date, weekStartsOn: 0 | 1) {
   const start = startOfWeek(startOfMonth(month), { weekStartsOn });
@@ -16,45 +20,72 @@ export function MonthGrid({ month, occurrences, selected, onSelect, weekStartsOn
   onSelect: (key: string) => void;
   weekStartsOn: 0 | 1;
 }) {
+  const eventStyle = useEventStyle();
+  const isDayOff = useIsDayOff();
+  const daysOff = useSettings((s) => s.daysOff);
   const { start } = monthGridRange(month, weekStartsOn);
-  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  // Bỏ các tuần cuối nằm hoàn toàn ở tháng sau
+  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i)).filter((_, i) => i < 7 || isSameMonth(addDays(start, i - (i % 7)), month));
   const byDay = new Map<string, TaskOccurrence[]>();
   for (const o of occurrences) byDay.set(o.date, [...(byDay.get(o.date) ?? []), o]);
-  const headers = Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(i + weekStartsOn) % 7]);
 
   return (
-    <div className="rounded-2xl border bg-card p-2">
-      <div className="grid grid-cols-7 pb-1">
-        {headers.map((h) => (
-          <span key={h} className="text-center text-[11px] font-medium text-muted-foreground">{h}</span>
+    <div className="overflow-hidden rounded-2xl border bg-card shadow-xs">
+      <div className="grid grid-cols-7 border-b">
+        {Array.from({ length: 7 }, (_, i) => (i + weekStartsOn) % 7).map((wd) => (
+          <span key={wd} className={cn('py-2 text-center text-xs font-semibold', daysOff.includes(wd) ? 'text-rose-500' : 'text-muted-foreground')}>
+            {WEEKDAY_SHORT[wd]}
+          </span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-0.5">
-        {days.map((d) => {
+      <div className="grid grid-cols-7">
+        {days.map((d, i) => {
           const key = toDateKey(d);
           const list = byDay.get(key) ?? [];
-          const pending = list.filter((o) => !o.done);
           const active = key === selected;
+          const outside = !isSameMonth(d, month);
+          const off = isDayOff(d);
           return (
             <button
               key={key}
               type="button"
               onClick={() => onSelect(key)}
+              aria-pressed={active}
+              aria-label={`${format(d, 'dd/MM')}: ${list.length} công việc${off ? ', ngày nghỉ' : ''}`}
               className={cn(
-                'flex aspect-square flex-col items-center justify-start rounded-xl pt-1.5 transition',
-                !isSameMonth(d, month) && 'opacity-35',
-                active ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+                'flex min-h-[4.5rem] min-w-0 flex-col items-stretch gap-0.5 border-border/60 p-0.5 pb-1 text-left transition-colors lg:min-h-24 lg:p-1',
+                i % 7 !== 6 && 'border-r',
+                i < days.length - 7 && 'border-b',
+                active ? 'bg-accent' : off ? 'day-off' : 'hover:bg-muted/60',
+                active && off && 'ring-2 ring-inset ring-primary/60',
               )}
-              aria-label={`${format(d, 'dd/MM')}: ${list.length} công việc`}
             >
-              <span className={cn('text-sm font-medium tabular-nums', !active && isToday(d) && 'font-bold text-primary')}>{format(d, 'd')}</span>
-              <span className="mt-1 flex gap-0.5">
-                {pending.slice(0, 3).map((o) => (
-                  <span key={o.key} className={cn('size-1.5 rounded-full', active ? 'bg-primary-foreground' : PRIORITY_META[o.task.priority].dot)} />
-                ))}
-                {pending.length === 0 && list.length > 0 && <span className={cn('size-1.5 rounded-full', active ? 'bg-primary-foreground/60' : 'bg-success/60')} />}
+              <span
+                className={cn(
+                  'mx-auto flex size-6 items-center justify-center rounded-full text-[13px] font-medium tabular-nums lg:mx-0',
+                  off && 'text-rose-500',
+                  outside && 'opacity-40',
+                  active && 'font-bold',
+                  isToday(d) && 'bg-primary font-bold text-primary-foreground opacity-100',
+                )}
+              >
+                {format(d, 'd')}
               </span>
-              {pending.length > 3 && <span className="text-[9px] leading-none opacity-70">+{pending.length - 3}</span>}
+              {off && <span className={cn('text-center text-[10px] font-medium leading-3 text-rose-500 lg:text-left lg:px-1 lg:text-xs lg:leading-4', outside && 'opacity-50')}>Nghỉ</span>}
+              {list.slice(0, MAX_PILLS).map((o) => (
+                <span
+                  key={o.key}
+                  style={eventStyle(o.task)}
+                  className={cn(
+                    'ev-soft block overflow-hidden whitespace-nowrap rounded px-1 text-[10px] font-medium leading-4 lg:rounded-md lg:px-1.5 lg:text-xs lg:leading-5',
+                    outside && 'opacity-50',
+                    o.done && 'line-through opacity-50',
+                  )}
+                >
+                  {o.task.title}
+                </span>
+              ))}
+              {list.length > MAX_PILLS && <span className="px-1 text-[10px] font-medium leading-3 text-muted-foreground lg:text-xs">+{list.length - MAX_PILLS}</span>}
             </button>
           );
         })}

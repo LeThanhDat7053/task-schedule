@@ -51,6 +51,7 @@ Vào **SQL Editor → New query**, mở từng file trong `supabase/migrations/`
 | 5 | `005_add_push_notifications.sql` | push_subscriptions, notification_log, lịch pg_cron (xem 2.5) |
 | 6 | `006_enable_realtime.sql` | Bật Realtime cho các bảng |
 | 7 | `007_grant_table_privileges.sql` | Cấp quyền bảng cho người dùng đã đăng nhập và Edge Function |
+| 8 | `008_add_default_settings.sql` | Giờ làm việc, ngày nghỉ, kiểu nhắc (tin / báo thức). Chạy xong phải deploy lại Edge Function |
 
 - Mọi file đều **chạy lại được** (idempotent).
 - RLS được bật ngay khi tạo bảng (mặc định chặn tất cả) → giữa bước 1 và 4 không lộ dữ liệu, nhưng app chỉ chạy được **sau khi xong bước 4**.
@@ -157,7 +158,7 @@ Dữ liệu offline nằm ở **Application → IndexedDB → task-schedule-pwa*
 **Theo nền tảng:**
 - **Android Chrome / Desktop Chrome, Edge**: hỗ trợ đầy đủ.
 - **iPhone/iPad (iOS 16.4+)**: *phải* mở bằng Safari → Chia sẻ → **Thêm vào MH chính**, mở app từ icon, rồi mới bật thông báo. iOS không hỗ trợ rung và Background Sync.
-- Âm thanh tuỳ chỉnh chỉ phát khi app đang mở; khi app đóng, âm thanh do hệ điều hành quyết định.
+- Âm thanh tuỳ chỉnh và báo thức reo liên tục chỉ chạy khi app đang mở; khi app đóng, máy chỉ hiện thông báo và âm thanh do hệ điều hành quyết định.
 
 ## 7. Cài đặt PWA
 

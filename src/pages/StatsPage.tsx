@@ -1,12 +1,11 @@
 // Thống kê: hoàn thành tuần này, streak, biểu đồ 7 ngày, xuất báo cáo
 import { useMemo } from 'react';
-import { addDays, endOfWeek, format, parseISO, startOfDay, startOfWeek, subDays } from 'date-fns';
-import { vi } from 'date-fns/locale';
+import { addDays, endOfWeek, parseISO, startOfDay, startOfWeek, subDays } from 'date-fns';
 import { TriangleAlert, CircleCheck, FileDown, FileSpreadsheet, Flame, ListTodo, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { exportCSV, exportPDF } from '@/lib/export';
 import { expandOccurrences, toDateKey } from '@/lib/recurrence';
-import { cn, PRIORITY_META } from '@/lib/utils';
+import { cn, PRIORITY_META, WEEKDAY_SHORT } from '@/lib/utils';
 import { useAllTasks, useCategories } from '@/hooks/useTasks';
 import { useSettings } from '@/stores/settingsStore';
 import type { Priority, Task } from '@/types';
@@ -99,23 +98,25 @@ export default function StatsPage() {
       <PageHeader subtitle="Tổng quan" title="Thống kê" />
 
       <div className="grid grid-cols-2 gap-3">
-        <StatCard icon={<CircleCheck className="text-success" />} label="Hoàn thành tuần này" value={stats.weekDone} />
-        <StatCard icon={<Flame className="text-orange-500" />} label="Chuỗi ngày (streak)" value={`${stats.streak} ngày`} hint={`Kỷ lục: ${stats.best} ngày`} />
-        <StatCard icon={<TrendingUp className="text-primary" />} label="Tỉ lệ xong tuần này" value={`${rate}%`} hint={`${stats.weekOccDone}/${stats.weekTotal} lịch trong tuần`} />
-        <StatCard icon={<TriangleAlert className="text-destructive" />} label="Quá hạn (30 ngày)" value={stats.overdue} />
+        <StatCard tone="bg-success/15 text-success" icon={<CircleCheck />} label="Hoàn thành tuần này" value={stats.weekDone} />
+        <StatCard tone="bg-orange-500/15 text-orange-500" icon={<Flame />} label="Chuỗi ngày liên tiếp" value={`${stats.streak} ngày`} hint={`Kỷ lục: ${stats.best} ngày`} />
+        <StatCard tone="bg-accent text-accent-foreground" icon={<TrendingUp />} label="Tỉ lệ xong tuần này" value={`${rate}%`} hint={`${stats.weekOccDone}/${stats.weekTotal} lịch trong tuần`} />
+        <StatCard tone="bg-destructive/12 text-destructive" icon={<TriangleAlert />} label="Quá hạn (30 ngày)" value={stats.overdue} />
       </div>
 
       <Card className="mt-4 p-4">
         <h2 className="mb-4 text-sm font-semibold">Hoàn thành 7 ngày qua</h2>
-        <div className="flex h-36 items-end gap-2" role="img" aria-label="Biểu đồ số việc hoàn thành 7 ngày qua">
+        <div className="flex h-44 gap-2.5" role="img" aria-label="Biểu đồ số việc hoàn thành 7 ngày qua">
           {stats.last7.map(({ d, count }) => (
             <div key={toDateKey(d)} className="flex flex-1 flex-col items-center gap-1">
-              <span className="text-[11px] font-medium tabular-nums text-muted-foreground">{count || ''}</span>
-              <div
-                className={cn('w-full rounded-t-md transition-all duration-500', toDateKey(d) === toDateKey(new Date()) ? 'bg-primary' : 'bg-primary/35')}
-                style={{ height: `${(count / max) * 100}%`, minHeight: count ? 6 : 2 }}
-              />
-              <span className="text-[10px] capitalize text-muted-foreground">{format(d, 'EEEEEE', { locale: vi })}</span>
+              <span className="h-4 text-xs font-semibold tabular-nums">{count || ''}</span>
+              <div className="flex w-full flex-1 items-end overflow-hidden rounded-lg bg-muted">
+                <div
+                  className={cn('w-full rounded-lg transition-all duration-500', toDateKey(d) === toDateKey(new Date()) ? 'bg-primary' : 'bg-primary/45')}
+                  style={{ height: `${(count / max) * 100}%` }}
+                />
+              </div>
+              <span className="text-xs text-muted-foreground">{WEEKDAY_SHORT[d.getDay()]}</span>
             </div>
           ))}
         </div>
@@ -158,13 +159,13 @@ export default function StatsPage() {
   );
 }
 
-function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: React.ReactNode; hint?: string }) {
+function StatCard({ icon, tone, label, value, hint }: { tone: string; icon: React.ReactNode; label: string; value: React.ReactNode; hint?: string }) {
   return (
     <Card className="p-4">
-      <div className="mb-2 [&_svg]:size-5">{icon}</div>
+      <div className={cn('mb-3 flex size-9 items-center justify-center rounded-xl [&_svg]:size-5', tone)}>{icon}</div>
       <p className="text-2xl font-bold tabular-nums">{value}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      {hint && <p className="mt-1 text-[11px] text-muted-foreground/80">{hint}</p>}
+      <p className="text-[13px] text-muted-foreground">{label}</p>
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </Card>
   );
 }

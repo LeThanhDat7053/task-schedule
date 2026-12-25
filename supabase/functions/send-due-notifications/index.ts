@@ -4,6 +4,7 @@
 // Được pg_cron gọi MỖI PHÚT (xem 005_add_push_notifications.sql).
 // 1. Lấy các task bật thông báo của những user đang bật thông báo
 // 2. Tính thời điểm nhắc = (giờ bắt đầu của lần xảy ra) - notify_before
+//    Việc không đặt giờ (all_day) → dùng giờ làm việc mặc định trong user_settings
 // 3. Nếu thời điểm nhắc nằm trong cửa sổ [now - 2 phút, now] và chưa gửi
 //    → gửi Web Push tới mọi thiết bị của user, ghi notification_log
 //
@@ -31,6 +32,8 @@ interface TaskRow {
   title: string;
   description: string | null;
   start_time: string;
+  all_day: boolean;
+  created_at: string;
   priority: string;
   status: string;
   is_recurring: boolean;
@@ -43,7 +46,14 @@ interface SettingsRow {
   notifications_enabled: boolean;
   vibration_pattern: number[] | null;
   timezone: string | null;
+  // Các cột thêm ở 008 (undefined nếu chưa chạy migration)
+  work_shifts?: { start: string; end: string }[] | null;
+  notify_message?: boolean;
+  notify_alarm?: boolean;
 }
+
+const DEFAULT_SHIFT_STARTS = [7 * 60 + 30, 13 * 60 + 30];
+const ALARM_VIBRATION = [500, 200, 500, 200, 500, 200, 500];
 
 const WINDOW_MS = 2 * 60 * 1000; // cửa sổ quét: 2 phút (cron chạy mỗi phút → có dư phòng trễ)
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -134,6 +144,32 @@ function candidateStarts(task: TaskRow, nowMs: number, offset: number): number[]
   return results;
 }
 
+/** Phút bắt đầu của từng ca làm việc. */
+function shiftStarts(st: SettingsRow | undefined): number[] {
+  const list = (Array.isArray(st?.work_shifts) ? st.work_shifts : [])
+    .map((s) => /^(\d{2}):(\d{2})$/.exec(s?.start ?? ''))
+    .filter((m) => m !== null)
+    .map((m) => Number(m[1]) * 60 + Number(m[2]));
+  return list.length ? list : DEFAULT_SHIFT_STARTS;
+}
+
+/**
+ * Thời điểm bắt đầu dùng để nhắc. Việc không đặt giờ: đầu ca sáng; nếu việc được tạo
+ * khi giờ nhắc ca sáng đã qua thì đầu ca chiều. Khớp với src/lib/workTime.ts.
+ */
+function reminderStarts(task: TaskRow, nowMs: number, offset: number, starts: number[]): number[] {
+  if (!task.all_day) return candidateStarts(task, nowMs, offset);
+  const created = Date.parse(task.created_at);
+  const lead = task.notify_before * 60_000;
+  return starts.flatMap((min, i) => {
+    const shifted = { ...task, start_time: new Date(Date.parse(task.start_time) + min * 60_000).toISOString() };
+    return candidateStarts(shifted, nowMs, offset).filter((occ) => {
+      const midnight = occ - min * 60_000;
+      return starts.findIndex((m) => midnight + m * 60_000 - lead > created) === i;
+    });
+  });
+}
+
 function formatTime(ms: number, offset: number): string {
   const d = new Date(ms + offset);
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
@@ -161,10 +197,13 @@ Deno.serve(async (req) => {
 
     const { data: settings } = await supabase
       .from('user_settings')
-      .select('user_id, notifications_enabled, vibration_pattern, timezone')
+      .select('*') // '*' để vẫn chạy được khi chưa có các cột của 008
       .in('user_id', userIds);
     const settingsMap = new Map<string, SettingsRow>((settings ?? []).map((s) => [s.user_id, s as SettingsRow]));
-    const activeUsers = userIds.filter((id) => settingsMap.get(id)?.notifications_enabled !== false);
+    const activeUsers = userIds.filter((id) => {
+      const st = settingsMap.get(id);
+      return st?.notifications_enabled !== false && (st?.notify_message !== false || st?.notify_alarm === true);
+    });
     if (!activeUsers.length) return Response.json({ ok: true, ...stats });
 
     // 2. Task bật thông báo: task thường trong 8 ngày tới + mọi task lặp lại
@@ -172,7 +211,7 @@ Deno.serve(async (req) => {
     const past = new Date(now - DAY_MS).toISOString();
     const { data: tasks, error: taskErr } = await supabase
       .from('tasks')
-      .select('id, user_id, title, description, start_time, priority, status, is_recurring, recurrence_rule, completed_dates, notify_before')
+      .select('id, user_id, title, description, start_time, all_day, created_at, priority, status, is_recurring, recurrence_rule, completed_dates, notify_before')
       .eq('notify_enabled', true)
       .is('deleted_at', null)
       .neq('status', 'done')
@@ -187,7 +226,7 @@ Deno.serve(async (req) => {
       stats.checked++;
       const st = settingsMap.get(task.user_id);
       const offset = tzOffsetMs(st?.timezone ?? 'Asia/Ho_Chi_Minh', new Date(now));
-      for (const occ of candidateStarts(task, now, offset)) {
+      for (const occ of reminderStarts(task, now, offset, shiftStarts(st))) {
         const fireAt = occ - task.notify_before * 60_000;
         if (fireAt <= now && fireAt > now - WINDOW_MS) due.push({ task, occ });
       }
@@ -208,13 +247,14 @@ Deno.serve(async (req) => {
       const when = mins === 0 ? 'Bắt đầu ngay' : mins < 60 ? `Còn ${mins} phút` : `Còn ${Math.round(mins / 60)} giờ`;
       const payload = JSON.stringify({
         title: task.title,
-        body: `${when} • ${formatTime(occ, offset)}${task.description ? ` — ${task.description.slice(0, 80)}` : ''}`,
+        body: `${task.all_day ? 'Việc hôm nay' : `${when} • ${formatTime(occ, offset)}`}${task.description ? ` — ${task.description.slice(0, 80)}` : ''}`,
         // Tag trùng với tag thông báo cục bộ ở client → không hiện 2 lần
         tag: `${task.id}:${occIso}`,
         url: `/?task=${task.id}&date=${localDateKey(occ, offset)}`,
         taskId: task.id,
         priority: task.priority,
-        vibrate: st?.vibration_pattern ?? [200, 100, 200],
+        alarm: st?.notify_alarm === true,
+        vibrate: st?.notify_alarm ? ALARM_VIBRATION : (st?.vibration_pattern ?? [200, 100, 200]),
       });
 
       for (const sub of subs.filter((s) => s.user_id === task.user_id)) {

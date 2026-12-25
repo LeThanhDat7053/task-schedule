@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { toast } from 'sonner';
+import { toastIcons } from '@/components/ui/toaster';
 
 export function UpdatePrompt() {
   const {
@@ -28,8 +29,10 @@ export function UpdatePrompt() {
   useEffect(() => {
     if (!needRefresh) return;
     toast('Có phiên bản mới', {
+      icon: toastIcons.update,
       description: 'Cập nhật để dùng tính năng mới nhất.',
       duration: Infinity,
+      classNames: { content: 'min-w-[75%]!' }, // đẩy 2 nút xuống hàng riêng
       action: { label: 'Cập nhật', onClick: () => void updateServiceWorker(true) },
       cancel: { label: 'Để sau', onClick: () => setNeedRefresh(false) },
     });

@@ -16,6 +16,7 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const defaultNotify = useSettings((s) => s.defaultNotifyBefore);
+  const autoNotify = useSettings((s) => s.autoNotify);
 
   const parsed = useMemo(() => (text.trim().length > 1 ? parseQuickAdd(text) : null), [text]);
 
@@ -42,7 +43,7 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
         tags: p.tags,
         is_recurring: !!p.recurrence,
         recurrence_rule: p.recurrence,
-        notify_enabled: p.notify,
+        notify_enabled: p.notify || autoNotify,
         notify_before: defaultNotify,
       });
       haptic.success();
@@ -74,7 +75,7 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
         <input
           value={speech.listening ? speech.interim || 'Đang nghe…' : text}
           onChange={(e) => setText(e.target.value)}
-          placeholder='Thêm nhanh: "Họp 9h sáng mai"'
+          placeholder="VD: Họp 9h sáng mai"
           className="h-10 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
           enterKeyHint="send"
           aria-label="Thêm công việc nhanh"

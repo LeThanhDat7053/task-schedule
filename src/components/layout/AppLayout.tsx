@@ -6,9 +6,11 @@ import { usePullToRefresh } from '@/hooks/useGestures';
 import { useOccurrences } from '@/hooks/useTasks';
 import { scheduleLocalReminders } from '@/services/notifications';
 import { syncNow } from '@/services/sync';
+import { cn } from '@/lib/utils';
 import { useSettings } from '@/stores/settingsStore';
 import { useUIStore } from '@/stores/uiStore';
 import { TaskListSkeleton } from '@/components/ui/misc';
+import { AlarmOverlay } from '@/components/AlarmOverlay';
 import { BottomNav } from './BottomNav';
 import { OfflineBanner } from './OfflineBanner';
 import { UpdatePrompt } from './UpdatePrompt';
@@ -22,6 +24,7 @@ export function AppLayout() {
   const { pull, refreshing, threshold } = usePullToRefresh(refresh);
   const sheetOpen = useUIStore((s) => s.sheet.open);
   const quickActions = useUIStore((s) => s.quickActions);
+  const wide = useLocation().pathname === '/calendar'; // lịch tận dụng màn hình rộng
 
   return (
     <div className="min-h-dvh bg-background">
@@ -40,7 +43,7 @@ export function AppLayout() {
       </div>
 
       <OfflineBanner />
-      <main className="mx-auto w-full max-w-2xl px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
+      <main className={cn('mx-auto w-full max-w-2xl px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]', wide && 'lg:max-w-6xl')}>
         <Suspense fallback={<div className="pt-20"><TaskListSkeleton /></div>}>
           <Outlet />
         </Suspense>
@@ -54,6 +57,7 @@ export function AppLayout() {
 
       <UpdatePrompt />
       <ReminderScheduler />
+      <AlarmOverlay />
       <DeepLinkHandler />
     </div>
   );
@@ -61,12 +65,13 @@ export function AppLayout() {
 
 /** Đặt lịch nhắc cục bộ cho 24h tới, tự cập nhật khi dữ liệu thay đổi. */
 function ReminderScheduler() {
-  const enabled = useSettings((s) => s.notificationsEnabled);
+  const enabled = useSettings((s) => s.notificationsEnabled && (s.notifyMessage || s.notifyAlarm));
+  const shifts = useSettings((s) => s.workShifts);
   const today = startOfDay(new Date());
   const { occurrences } = useOccurrences(addDays(today, -1), addDays(today, 2));
   useEffect(() => {
     scheduleLocalReminders(enabled ? occurrences : []);
-  }, [occurrences, enabled]);
+  }, [occurrences, enabled, shifts]);
   // Lên lịch lại mỗi 30 phút (cửa sổ 24h trượt theo thời gian)
   useEffect(() => {
     const t = setInterval(() => scheduleLocalReminders(enabled ? occurrences : []), 30 * 60_000);

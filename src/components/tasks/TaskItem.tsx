@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from 'react';
 import { format, isBefore } from 'date-fns';
-import { Bell, Check, CheckCheck, ListChecks, Repeat, Trash2, Users } from 'lucide-react';
+import { Bell, Check, CheckCheck, Flag, ListChecks, Repeat, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { haptic } from '@/lib/feedback';
 import { cn, PRIORITY_META, STATUS_META } from '@/lib/utils';
@@ -11,6 +11,7 @@ import { useSettings } from '@/stores/settingsStore';
 import { useUIStore } from '@/stores/uiStore';
 import type { Category, TaskOccurrence } from '@/types';
 import { Badge } from '@/components/ui/misc';
+import { toastIcons } from '@/components/ui/toaster';
 
 interface Props {
   occ: TaskOccurrence;
@@ -37,7 +38,7 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
         if (hapticsOn) haptic.success();
         setPopping(true);
         setTimeout(() => setPopping(false), 400);
-        toast.success('Đã hoàn thành 🎉', {
+        toast.success('Đã hoàn thành', {
           description: task.title,
           action: { label: 'Hoàn tác', onClick: () => void toggleOccurrenceDone({ ...occ, done: true, task: { ...task, ...(task.is_recurring ? { completed_dates: [...task.completed_dates, occ.date] } : { status: 'done' as const }) } }) },
         });
@@ -51,6 +52,7 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
     if (hapticsOn) haptic.warning();
     await deleteTask(task.id);
     toast(task.is_recurring ? 'Đã xoá công việc lặp lại (mọi lần)' : 'Đã xoá công việc', {
+      icon: toastIcons.deleted,
       description: task.title,
       action: { label: 'Hoàn tác', onClick: () => void restoreTask(task.id) },
     });
@@ -67,7 +69,7 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
   const status = done ? 'done' : task.status;
 
   return (
-    <div className="relative overflow-hidden rounded-xl">
+    <div className="relative overflow-hidden rounded-2xl">
       {/* Nền hiện ra khi vuốt */}
       {swipe.dx !== 0 && (
         <div
@@ -108,9 +110,8 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
         onKeyDown={(e) => e.key === 'Enter' && useUIStore.getState().openEditTask(task.id, occ.date)}
         style={{ transform: `translateX(${swipe.dx}px)`, transition: swipe.swiping ? 'none' : 'transform .25s ease', touchAction: 'pan-y' }}
         className={cn(
-          'relative flex select-none items-start gap-3 rounded-xl border border-l-4 bg-card p-3 shadow-xs',
-          PRIORITY_META[task.priority].bar,
-          done && 'bg-card/70',
+          'relative flex select-none items-start gap-3 rounded-2xl border bg-card p-3.5',
+          done && 'bg-muted/50',
         )}
       >
         <button
@@ -123,7 +124,7 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
           }}
           className={cn(
             'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all',
-            done ? 'border-success bg-success text-white' : 'border-muted-foreground/40 hover:border-primary',
+            done ? 'border-success bg-success text-white' : cn(PRIORITY_META[task.priority].ring, 'hover:bg-accent'),
             popping && 'animate-pop',
           )}
         >
@@ -131,10 +132,12 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
         </button>
 
         <div className="min-w-0 flex-1">
-          <p className={cn('truncate font-medium leading-6', done && 'text-muted-foreground line-through')}>{task.title}</p>
+          <p className={cn('line-clamp-2 font-medium leading-6', done && 'text-muted-foreground line-through')}>{task.title}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {showDate && occ.start && <span>{format(occ.start, 'dd/MM')}</span>}
-            {timeLabel(occ) && <span className={cn('tabular-nums', overdue && 'font-medium text-destructive')}>{timeLabel(occ)}</span>}
+            {timeLabel(occ) && <span className={cn('font-medium tabular-nums', !done && 'text-foreground/75')}>{timeLabel(occ)}</span>}
+            {overdue && <Badge className="bg-destructive/10 text-destructive">Quá giờ</Badge>}
+            {task.priority === 'high' && !done && <Flag className="size-3.5 fill-rose-500 text-rose-500" aria-label="Ưu tiên cao" />}
             {status === 'in_progress' && <Badge className={STATUS_META.in_progress.chip}>Đang làm</Badge>}
             {task.is_recurring && <Repeat className="size-3.5" aria-label="Lặp lại" />}
             {task.notify_enabled && <Bell className="size-3.5" aria-label="Có nhắc" />}

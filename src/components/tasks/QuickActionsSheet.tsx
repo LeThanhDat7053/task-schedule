@@ -11,6 +11,7 @@ import { createTask, deleteTask, restoreTask, toggleOccurrenceDone, updateTask }
 import { useUIStore } from '@/stores/uiStore';
 import type { Priority, Task } from '@/types';
 import { Sheet } from '@/components/ui/sheet';
+import { toastIcons } from '@/components/ui/toaster';
 
 export default function QuickActionsSheet() {
   const qa = useUIStore((s) => s.quickActions);
@@ -111,7 +112,7 @@ export default function QuickActionsSheet() {
             onClick={() =>
               run(async () => {
                 await deleteTask(task.id);
-                toast('Đã xoá', { action: { label: 'Hoàn tác', onClick: () => void restoreTask(task.id) } });
+                toast('Đã xoá', { icon: toastIcons.deleted, action: { label: 'Hoàn tác', onClick: () => void restoreTask(task.id) } });
               })
             }
           >
@@ -136,7 +137,7 @@ function Action({ icon, children, onClick, primary, danger, small }: {
       type="button"
       onClick={onClick}
       className={cn(
-        'flex items-center justify-center gap-2 rounded-xl border font-medium transition active:scale-95 [&_svg]:size-4',
+        'flex items-center justify-center gap-2 rounded-xl border bg-card font-medium transition active:scale-95 [&_svg]:size-4',
         small ? 'h-11 text-xs' : 'h-12 text-sm',
         primary && 'border-transparent bg-primary text-primary-foreground',
         danger && 'border-destructive/30 text-destructive',

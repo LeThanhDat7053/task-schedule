@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { useApplyTheme } from '@/hooks/useSystem';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useSettings } from '@/stores/settingsStore';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { TaskListSkeleton } from '@/components/ui/misc';
+import { AppToaster } from '@/components/ui/toaster';
 
 // Code splitting theo route
 const TodayPage = lazy(() => import('@/pages/TodayPage'));
@@ -104,13 +104,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
-        <Toaster
-          position="top-center"
-          richColors
-          closeButton
-          theme={theme}
-          toastOptions={{ style: { marginTop: 'env(safe-area-inset-top)' } }}
-        />
+        <AppToaster theme={theme} />
       </AuthProvider>
     </QueryClientProvider>
   );

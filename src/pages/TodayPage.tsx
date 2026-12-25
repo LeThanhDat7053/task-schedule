@@ -10,14 +10,15 @@ import { useAllTasks, useOccurrences, useUndatedTasks } from '@/hooks/useTasks';
 import { resetOrder } from '@/services/taskRepo';
 import { useUIStore } from '@/stores/uiStore';
 import type { TaskOccurrence } from '@/types';
+import { useIsDayOff } from '@/components/calendar/shared';
 import { DateStrip } from '@/components/calendar/DateStrip';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { FilterBar } from '@/components/tasks/FilterBar';
+import { FilterBar, FilterButton } from '@/components/tasks/FilterBar';
 import { QuickAddBar } from '@/components/tasks/QuickAddBar';
 import { SortableTaskList } from '@/components/tasks/SortableTaskList';
 import { timeLabel } from '@/components/tasks/TaskItem';
 import { Button } from '@/components/ui/button';
-import { Card, EmptyState, TaskListSkeleton } from '@/components/ui/misc';
+import { Card, EmptyState, ProgressRing, TaskListSkeleton } from '@/components/ui/misc';
 
 function dayTitle(d: Date) {
   if (isToday(d)) return 'Hôm nay';
@@ -33,12 +34,14 @@ export default function TodayPage() {
   const filters = useUIStore((s) => s.filters);
   const goToday = useUIStore((s) => s.goToday);
   const [showDone, setShowDone] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
 
   const day = parseISO(selected);
   const { occurrences, loading } = useOccurrences(day, day, focusMode ? undefined : filters);
   const allTasks = useAllTasks();
   const undated = useUndatedTasks();
   const viewingToday = isToday(day);
+  const dayOff = useIsDayOff()(day);
 
   // Focus mode: chỉ việc hôm nay chưa xong + mọi việc "đang làm"
   const focusList = useMemo(() => {
@@ -56,6 +59,7 @@ export default function TodayPage() {
 
   const pending = occurrences.filter((o) => !o.done);
   const done = occurrences.filter((o) => o.done);
+  const next = viewingToday ? pending.find((o) => o.start && !o.task.all_day && o.start > new Date()) : undefined;
   const progress = occurrences.length ? Math.round((done.length / occurrences.length) * 100) : 0;
 
   if (focusMode) {
@@ -75,7 +79,7 @@ export default function TodayPage() {
             Đang xem {format(day, 'dd/MM')} — về hôm nay
           </button>
         )}
-        <Card className="mb-4 flex items-center gap-3 bg-gradient-to-br from-primary to-fuchsia-600 p-4 text-white">
+        <Card className="mb-4 flex items-center gap-3 border-transparent bg-primary p-4 text-primary-foreground dark:bg-accent dark:text-accent-foreground">
           <Target className="size-8 shrink-0" />
           <div>
             <p className="text-lg font-semibold">{focusList.length} việc cần tập trung</p>
@@ -96,10 +100,11 @@ export default function TodayPage() {
   return (
     <>
       <PageHeader
-        subtitle={format(day, "EEEE, dd 'tháng' MM", { locale: vi })}
+        subtitle={`${format(day, "EEEE, dd 'tháng' MM", { locale: vi })}${dayOff ? ' · Ngày nghỉ' : ''}`}
         title={dayTitle(day)}
         actions={
           <>
+            <FilterButton open={showFilters} onToggle={() => setShowFilters((v) => !v)} />
             <Link to="/search" className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted" aria-label="Tìm kiếm">
               <Search className="size-5" />
             </Link>
@@ -120,17 +125,20 @@ export default function TodayPage() {
       <QuickAddBar defaultDate={selected} />
 
       {occurrences.length > 0 && (
-        <div className="mb-3 flex items-center gap-3">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-gradient-to-r from-primary to-success transition-all duration-500" style={{ width: `${progress}%` }} />
+        <div className="mb-4 flex items-center gap-4 rounded-2xl bg-primary p-4 text-primary-foreground dark:bg-accent dark:text-accent-foreground">
+          <ProgressRing value={progress}>
+            <span className="text-sm font-bold tabular-nums">{progress}%</span>
+          </ProgressRing>
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-semibold leading-tight">{pending.length ? `Còn ${pending.length} việc` : 'Đã xong tất cả'}</p>
+            <p className="mt-1 truncate text-[13px] opacity-85">
+              {next ? `Tiếp theo ${format(next.start!, 'HH:mm')}: ${next.task.title}` : `Đã xong ${done.length}/${occurrences.length} việc trong ngày`}
+            </p>
           </div>
-          <span className="text-xs font-medium tabular-nums text-muted-foreground">
-            {done.length}/{occurrences.length} xong
-          </span>
         </div>
       )}
 
-      <FilterBar className="mb-3" />
+      {showFilters && <FilterBar className="mb-3" />}
 
       {loading ? (
         <TaskListSkeleton />

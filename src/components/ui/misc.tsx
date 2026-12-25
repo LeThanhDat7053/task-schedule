@@ -11,7 +11,7 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
 }
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-xl border bg-card text-card-foreground shadow-xs', className)} {...props} />;
+  return <div className={cn('rounded-2xl border bg-card text-card-foreground shadow-xs', className)} {...props} />;
 }
 
 export function Chip({ active, className, ...props }: HTMLAttributes<HTMLButtonElement> & { active?: boolean }) {
@@ -45,11 +45,28 @@ export function EmptyState({ icon, title, description, action, className }: {
   );
 }
 
+/** Vòng tròn tiến độ (0–100) */
+export function ProgressRing({ value, size = 64, stroke = 7, children, className }: { value: number; size?: number; stroke?: number; children?: ReactNode; className?: string }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className={cn('relative shrink-0', className)} style={{ width: size, height: size }} role="img" aria-label={`Tiến độ ${value}%`}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={stroke} />
+        {value > 0 && (
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} className="transition-[stroke-dashoffset] duration-500" />
+        )}
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center">{children}</div>
+    </div>
+  );
+}
+
 export function TaskListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="space-y-2" aria-busy="true" aria-label="Đang tải">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+        <div key={i} className="flex items-center gap-3 rounded-2xl border bg-card p-3.5">
           <Skeleton className="size-6 rounded-full" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-4 w-3/4" />

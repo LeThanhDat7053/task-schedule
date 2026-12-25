@@ -33,7 +33,7 @@ export function BottomNav() {
                   d.setHours(now.getHours() + 1, 0, 0, 0);
                   openNewTask({ start_time: d.toISOString() });
                 }}
-                className="-mt-8 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/40 transition active:scale-90"
+                className="-mt-8 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-background transition active:scale-90"
               >
                 <Plus className="size-7" strokeWidth={2.5} />
               </button>

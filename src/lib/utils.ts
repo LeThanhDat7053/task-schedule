@@ -7,24 +7,27 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const PRIORITY_META: Record<Priority, { label: string; dot: string; chip: string; bar: string }> = {
+export const PRIORITY_META: Record<Priority, { label: string; dot: string; chip: string; ring: string; color: string }> = {
   low: {
     label: 'Thấp',
     dot: 'bg-emerald-500',
     chip: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-    bar: 'border-l-emerald-500',
+    ring: 'border-emerald-500/70',
+    color: '#10b981',
   },
   medium: {
     label: 'Trung bình',
-    dot: 'bg-amber-500',
-    chip: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    bar: 'border-l-amber-500',
+    dot: 'bg-indigo-500',
+    chip: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
+    ring: 'border-indigo-500/70 dark:border-indigo-400',
+    color: '#6366f1',
   },
   high: {
     label: 'Cao',
     dot: 'bg-rose-500',
     chip: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
-    bar: 'border-l-rose-500',
+    ring: 'border-rose-500',
+    color: '#f43f5e',
   },
 };
 

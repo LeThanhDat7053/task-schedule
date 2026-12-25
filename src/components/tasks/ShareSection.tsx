@@ -35,6 +35,12 @@ export function ShareSection({ taskId, synced }: { taskId: string; synced: boole
     onSettled: () => qc.invalidateQueries({ queryKey: ['task-shares', taskId] }),
   });
 
+  const submit = () => {
+    if (add.isPending) return;
+    if (/^\S+@\S+\.\S+$/.test(email)) add.mutate();
+    else toast.error('Email không hợp lệ');
+  };
+
   return (
     <div className="space-y-2">
       <span className="text-sm font-medium">Chia sẻ</span>
@@ -42,23 +48,21 @@ export function ShareSection({ taskId, synced }: { taskId: string; synced: boole
         <p className="text-xs text-muted-foreground">Cần online và công việc đã đồng bộ để chia sẻ.</p>
       ) : (
         <>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (/^\S+@\S+\.\S+$/.test(email)) add.mutate();
-              else toast.error('Email không hợp lệ');
-            }}
-          >
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@ban-be.com" className="flex-1" />
+          {/* Không dùng <form>: phần này nằm trong form của TaskSheet, submit sẽ lưu + đóng luôn sheet */}
+          <div className="flex gap-2">
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@ban-be.com" className="flex-1" onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                submit();
+              }} />
             <Select value={perm} onChange={(e) => setPerm(e.target.value as SharePermission)} className="w-24">
               <option value="view">Xem</option>
               <option value="edit">Sửa</option>
             </Select>
-            <Button type="submit" size="icon" loading={add.isPending} aria-label="Chia sẻ">
+            <Button onClick={submit} size="icon" loading={add.isPending} aria-label="Chia sẻ">
               {!add.isPending && <UserPlus />}
             </Button>
-          </form>
+          </div>
           <ul className="space-y-1">
             {shares.map((s) => (
               <li key={s.id} className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm">

@@ -12,7 +12,7 @@ export function PageHeader({ title, subtitle, actions, className }: { title: Rea
     <header className={cn('sticky top-0 z-20 -mx-4 mb-3 bg-background/85 px-4 pb-2 pt-3 backdrop-blur-xl', className)}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          {subtitle && <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{subtitle}</p>}
+          {subtitle && <p className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">{subtitle}</p>}
           <h1 className="truncate text-2xl font-bold tracking-tight">{title}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-1">

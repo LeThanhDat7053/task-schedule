@@ -8,10 +8,14 @@
 //  gộp lại, người dùng không nhận 2 thông báo cho cùng 1 lần nhắc.
 // =============================================================================
 import { addHours, format } from 'date-fns';
-import { playSound, vibrate, VIBRATION_PATTERNS } from '@/lib/feedback';
+import { playSound, SOUNDS, vibrate, VIBRATION_PATTERNS, type VibrationName } from '@/lib/feedback';
+import { db } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 import { useSettings } from '@/stores/settingsStore';
 import type { TaskOccurrence } from '@/types';
+import { useAlarms } from '@/stores/alarmStore';
+import { reminderStart, validateShifts, type WorkShift } from '@/lib/workTime';
+import { showReminderToast } from '@/components/ReminderToast';
 
 export const notificationSupported = typeof window !== 'undefined' && 'Notification' in window;
 export const pushSupported =
@@ -32,7 +36,7 @@ export function occurrenceTag(occ: TaskOccurrence) {
 }
 
 /** Hiển thị thông báo qua Service Worker (hoạt động cả trên Android Chrome). */
-export async function showNotification(title: string, options: NotificationOptions & { vibrate?: number[] } = {}) {
+export async function showNotification(title: string, options: NotificationOptions & { vibrate?: number[] } = {}, withFeedback = true) {
   if (getPermission() !== 'granted') return;
   const { sound, vibration } = useSettings.getState();
   const pattern = [...VIBRATION_PATTERNS[vibration]];
@@ -51,7 +55,7 @@ export async function showNotification(title: string, options: NotificationOptio
     new Notification(title, opts);
   }
   // Khi app đang hiển thị: tự phát âm thanh / rung tuỳ chỉnh
-  if (document.visibilityState === 'visible') {
+  if (withFeedback && document.visibilityState === 'visible') {
     playSound(sound);
     if (pattern.length) vibrate(pattern);
   }
@@ -79,34 +83,82 @@ function describeLead(mins: number) {
 }
 
 /**
+ * Tới giờ nhắc. Hai kiểu bật/tắt độc lập trong Cài đặt:
+ *  - Dạng tin   : đang dùng app → thẻ nhắc trong app; app chạy nền → thông báo hệ thống.
+ *  - Dạng báo thức: màn hình báo thức reo liên tục tới khi tắt (kèm thông báo hệ thống nếu app chạy nền).
+ */
+function fireReminder(occ: TaskOccurrence, lead: string) {
+  const { task, end } = occ;
+  const { sound, vibration, notifyMessage, notifyAlarm } = useSettings.getState();
+  const focused = document.visibilityState === 'visible' && document.hasFocus();
+  const snooze = (minutes: number) => setTimeout(() => void remindAgain(occ), minutes * 60_000);
+  const time = task.all_day || !occ.start ? 'Trong ngày' : `${format(occ.start, 'HH:mm')}${end ? ` – ${format(end, 'HH:mm')}` : ''}`;
+
+  if (notifyAlarm) {
+    useAlarms.getState().ring({ id: occ.key, title: task.title, lead, time: format(new Date(), 'HH:mm'), occ, onSnooze: snooze });
+  }
+  if (focused) {
+    if (!notifyMessage) return;
+    showReminderToast(occ, lead, snooze);
+    if (notifyAlarm) return; // báo thức đã reo
+    playSound(sound);
+    vibrate([...VIBRATION_PATTERNS[vibration]]);
+    return;
+  }
+  if (!notifyMessage && !notifyAlarm) return;
+  void showNotification(
+    task.title,
+    {
+      body: `${lead} • ${time}${task.description ? `\n${task.description.slice(0, 80)}` : ''}`,
+      tag: occurrenceTag(occ),
+      requireInteraction: notifyAlarm || task.priority === 'high',
+      ...(notifyAlarm ? { vibrate: [...VIBRATION_PATTERNS.alarm] } : {}),
+      data: { url: `/?task=${task.id}&date=${occ.date}`, taskId: task.id },
+    },
+    !notifyAlarm,
+  );
+}
+
+/** Reo thử màn hình báo thức. */
+export function testAlarm() {
+  useAlarms.getState().ring({ id: 'test', title: 'Báo thức thử', lead: 'Báo thức sẽ reo như thế này', time: format(new Date(), 'HH:mm'), occ: null });
+}
+
+/** Nhắc lại sau khi hoãn — bỏ qua nếu việc đã xong hoặc đã xoá trong lúc chờ. */
+async function remindAgain(occ: TaskOccurrence) {
+  const t = await db.tasks.get(occ.task.id);
+  if (!t || t.deleted_at || (t.is_recurring ? t.completed_dates.includes(occ.date) : t.status === 'done')) return;
+  fireReminder({ ...occ, task: t }, 'Nhắc lại');
+}
+
+/**
  * Lên lịch nhắc cho các occurrence trong 24h tới. Gọi lại mỗi khi dữ liệu đổi
  * (hàm tự huỷ timer cũ). Trả về số lời nhắc đã đặt.
  */
 export function scheduleLocalReminders(occurrences: TaskOccurrence[]): number {
   timers.forEach((t) => clearTimeout(t));
   timers.clear();
-  if (!useSettings.getState().notificationsEnabled || getPermission() !== 'granted') return 0;
+  // Không chặn theo quyền thông báo: thẻ nhắc và báo thức trong app không cần quyền đó
+  const { notificationsEnabled, notifyMessage, notifyAlarm, workShifts } = useSettings.getState();
+  if (!notificationsEnabled || (!notifyMessage && !notifyAlarm)) return 0;
 
   const now = Date.now();
   const horizon = addHours(now, 24).getTime();
 
   for (const occ of occurrences) {
-    const { task, start } = occ;
-    if (!task.notify_enabled || occ.done || !start || task.deleted_at) continue;
+    const { task } = occ;
+    if (!task.notify_enabled || occ.done || task.deleted_at) continue;
+    const start = reminderStart(occ, workShifts);
+    if (!start) continue;
     const fireAt = start.getTime() - task.notify_before * 60_000;
-    const tag = occurrenceTag(occ);
-    if (fireAt <= now || fireAt > horizon || fired.has(tag)) continue;
+    const tag = `${task.id}:${start.toISOString()}`;
+    if (fireAt <= now || fireAt > horizon || fired.has(tag) || timers.has(tag)) continue;
 
     timers.set(
       tag,
       setTimeout(() => {
         fired.add(tag);
-        void showNotification(task.title, {
-          body: `${describeLead(task.notify_before)} • ${format(start, 'HH:mm')}${task.description ? ` — ${task.description.slice(0, 80)}` : ''}`,
-          tag,
-          requireInteraction: task.priority === 'high',
-          data: { url: `/?task=${task.id}&date=${occ.date}`, taskId: task.id },
-        });
+        fireReminder(occ, task.all_day ? 'Việc hôm nay' : describeLead(task.notify_before));
       }, fireAt - now),
     );
   }
@@ -169,10 +221,31 @@ export async function unsubscribePush(): Promise<void> {
   await sub.unsubscribe();
 }
 
-/** Đồng bộ cài đặt thông báo lên server để Edge Function biết (timezone, bật/tắt, rung). */
+/** Các cột thêm ở migration 008 — server chưa chạy 008 thì bỏ qua. */
+const COLUMNS_008 = ['work_shifts', 'days_off', 'notify_message', 'notify_alarm', 'auto_notify'] as const;
+
+/**
+ * Đồng bộ cài đặt với server (Edge Function cũng đọc bảng này).
+ *  - Máy này có thay đổi chưa đẩy → đẩy lên.
+ *  - Không có → lấy cài đặt từ server về, để thiết bị mới dùng đúng giờ làm / ngày nghỉ đã đặt.
+ * Theme và rung khi thao tác là tuỳ chọn riêng của từng máy nên không lấy về.
+ */
 export async function syncNotificationSettings(userId: string) {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Ho_Chi_Minh';
+
+  if (!useSettings.getState().dirty) {
+    const { data, error } = await supabase.from('user_settings').select('*').eq('user_id', userId).maybeSingle();
+    if (error) throw error;
+    if (useSettings.getState().dirty) return; // vừa bị sửa trong lúc tải
+    if (data) {
+      applyRemoteSettings(data);
+      if (data.timezone !== timezone) await supabase.from('user_settings').update({ timezone }).eq('user_id', userId);
+      return;
+    }
+  }
+
   const s = useSettings.getState();
-  await supabase.from('user_settings').upsert({
+  const row: Record<string, unknown> = {
     user_id: userId,
     notifications_enabled: s.notificationsEnabled,
     default_notify_before: s.defaultNotifyBefore,
@@ -180,6 +253,40 @@ export async function syncNotificationSettings(userId: string) {
     notification_sound: s.sound,
     theme: s.theme,
     week_starts_on: s.weekStartsOn,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Ho_Chi_Minh',
+    timezone,
+    work_shifts: s.workShifts,
+    days_off: s.daysOff,
+    notify_message: s.notifyMessage,
+    notify_alarm: s.notifyAlarm,
+    auto_notify: s.autoNotify,
+  };
+  const { error } = await supabase.from('user_settings').upsert(row);
+  if (error?.code === 'PGRST204') {
+    // Chưa chạy 008: vẫn lưu các cài đặt cũ, giữ dirty để lần sau đẩy nốt cột mới
+    for (const c of COLUMNS_008) delete row[c];
+    const retry = await supabase.from('user_settings').upsert(row);
+    if (retry.error) throw retry.error;
+    return;
+  }
+  if (error) throw error;
+  if (useSettings.getState() === s) useSettings.setState({ dirty: false });
+}
+
+function applyRemoteSettings(r: Record<string, unknown>) {
+  const cur = useSettings.getState();
+  const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
+  const vib = (Object.keys(VIBRATION_PATTERNS) as VibrationName[]).find((k) => JSON.stringify(VIBRATION_PATTERNS[k]) === JSON.stringify(r.vibration_pattern));
+  const shifts = r.work_shifts as WorkShift[] | undefined;
+  useSettings.setState({
+    notificationsEnabled: bool(r.notifications_enabled, cur.notificationsEnabled),
+    notifyMessage: bool(r.notify_message, cur.notifyMessage),
+    notifyAlarm: bool(r.notify_alarm, cur.notifyAlarm),
+    autoNotify: bool(r.auto_notify, cur.autoNotify),
+    defaultNotifyBefore: typeof r.default_notify_before === 'number' ? r.default_notify_before : cur.defaultNotifyBefore,
+    workShifts: Array.isArray(shifts) && shifts.length && !validateShifts(shifts) ? shifts : cur.workShifts,
+    daysOff: Array.isArray(r.days_off) ? (r.days_off as number[]) : cur.daysOff,
+    sound: SOUNDS.find((x) => x === r.notification_sound) ?? cur.sound,
+    vibration: vib ?? cur.vibration,
+    weekStartsOn: r.week_starts_on === 0 || r.week_starts_on === 1 ? r.week_starts_on : cur.weekStartsOn,
   });
 }

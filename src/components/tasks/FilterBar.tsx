@@ -1,5 +1,5 @@
 // Bộ lọc nhanh theo trạng thái / ưu tiên / tag / danh mục (dạng chip cuộn ngang)
-import { X } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
 import { hasActiveFilters } from '@/lib/recurrence';
 import { cn, PRIORITY_META, STATUS_META } from '@/lib/utils';
 import { useAllTags, useCategories } from '@/hooks/useTasks';
@@ -9,6 +9,27 @@ import type { Priority, TaskStatus } from '@/types';
 
 function toggle<T>(list: T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+}
+
+/** Nút mở / đóng bộ lọc, có số bộ lọc đang bật */
+export function FilterButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const f = useUIStore((s) => s.filters);
+  const count = f.statuses.length + f.priorities.length + f.tags.length + (f.categoryId ? 1 : 0);
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-label={count ? `Bộ lọc (${count} đang bật)` : 'Bộ lọc'}
+      title="Bộ lọc"
+      className={cn('relative flex size-9 items-center justify-center rounded-full transition-colors', open || count ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}
+    >
+      <SlidersHorizontal className="size-[1.125rem]" />
+      {count > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{count}</span>
+      )}
+    </button>
+  );
 }
 
 export function FilterBar({ className }: { className?: string }) {

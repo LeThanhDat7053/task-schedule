@@ -5,6 +5,7 @@ import { Bell, CalendarDays, Clock, Plus, Repeat, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { haptic } from '@/lib/feedback';
 import { describeRecurrence } from '@/lib/recurrence';
+import { DEFAULT_SHIFTS } from '@/lib/workTime';
 import { cn, NOTIFY_OPTIONS, PRIORITY_META, STATUS_META, uuid, WEEKDAY_SHORT } from '@/lib/utils';
 import { useCategories, useTask } from '@/hooks/useTasks';
 import { getPermission, requestPermission } from '@/services/notifications';
@@ -16,6 +17,7 @@ import type { Frequency, Priority, RecurrenceRule, Task, TaskStatus } from '@/ty
 import { Button } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
 import { Sheet } from '@/components/ui/sheet';
+import { toastIcons } from '@/components/ui/toaster';
 import { AttachmentSection } from './AttachmentSection';
 import { ShareSection } from './ShareSection';
 import { SubtaskEditor } from './SubtaskEditor';
@@ -43,8 +45,11 @@ interface FormState {
 
 const CATEGORY_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#0ea5e9', '#8b5cf6', '#ef4444', '#64748b'];
 
-function toForm(t: Partial<Task> | null | undefined, defaultNotify: number): FormState {
+function toForm(t: Partial<Task> | null | undefined): FormState {
+  const { defaultNotifyBefore, autoNotify, workShifts } = useSettings.getState();
+  const shift = workShifts[0] ?? DEFAULT_SHIFTS[0];
   const start = t?.start_time ? parseISO(t.start_time) : null;
+  const timed = start && !t?.all_day ? start : null; // việc không đặt giờ → điền sẵn giờ làm việc mặc định
   const end = t?.end_time ? parseISO(t.end_time) : null;
   const rule = t?.recurrence_rule;
   return {
@@ -52,8 +57,8 @@ function toForm(t: Partial<Task> | null | undefined, defaultNotify: number): For
     description: t?.description ?? '',
     date: start ? format(start, 'yyyy-MM-dd') : '',
     allDay: t?.all_day ?? false,
-    startTime: start ? format(start, 'HH:mm') : '09:00',
-    endTime: end ? format(end, 'HH:mm') : start ? format(new Date(start.getTime() + 3600_000), 'HH:mm') : '10:00',
+    startTime: timed ? format(timed, 'HH:mm') : shift.start,
+    endTime: end ? format(end, 'HH:mm') : timed ? format(new Date(timed.getTime() + 3600_000), 'HH:mm') : shift.end,
     priority: t?.priority ?? 'medium',
     status: t?.status ?? 'todo',
     categoryId: t?.category_id ?? '',
@@ -62,18 +67,19 @@ function toForm(t: Partial<Task> | null | undefined, defaultNotify: number): For
     interval: rule?.interval ?? 1,
     byWeekday: rule?.byWeekday ?? (start ? [start.getDay()] : []),
     until: rule?.until ?? '',
-    notify: t?.notify_enabled ?? false,
-    notifyBefore: t?.notify_before ?? defaultNotify,
+    notify: t?.notify_enabled ?? autoNotify,
+    notifyBefore: t?.notify_before ?? defaultNotifyBefore,
   };
 }
 
 function fromForm(f: FormState): Partial<Task> {
   let start_time: string | null = null;
   let end_time: string | null = null;
+  const allDay = f.allDay || !f.startTime; // xoá trống giờ = không đặt giờ
   if (f.date) {
-    const s = new Date(`${f.date}T${f.allDay ? '00:00' : f.startTime || '00:00'}:00`);
+    const s = new Date(`${f.date}T${allDay ? '00:00' : f.startTime}:00`);
     start_time = s.toISOString();
-    if (!f.allDay && f.endTime) {
+    if (!allDay && f.endTime) {
       const e = new Date(`${f.date}T${f.endTime}:00`);
       end_time = e.toISOString();
     }
@@ -92,7 +98,7 @@ function fromForm(f: FormState): Partial<Task> {
     description: f.description.trim() || null,
     start_time,
     end_time,
-    all_day: f.allDay,
+    all_day: allDay,
     priority: f.priority,
     status: f.status,
     category_id: f.categoryId || null,
@@ -106,12 +112,12 @@ function fromForm(f: FormState): Partial<Task> {
 
 export default function TaskSheet() {
   const { sheet, closeSheet } = useUIStore();
-  const defaultNotify = useSettings((s) => s.defaultNotifyBefore);
+  const workShifts = useSettings((s) => s.workShifts);
   const task = useTask(sheet.taskId);
   const categories = useCategories();
   const isNew = !sheet.taskId;
 
-  const [form, setForm] = useState<FormState>(() => toForm(sheet.draft, defaultNotify));
+  const [form, setForm] = useState<FormState>(() => toForm(sheet.draft));
   const [draftSubtasks, setDraftSubtasks] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
   const [newCat, setNewCat] = useState<string | null>(null);
@@ -122,10 +128,10 @@ export default function TaskSheet() {
   // Nạp dữ liệu khi task (từ IndexedDB) sẵn sàng
   useEffect(() => {
     if (!isNew && task && !loaded) {
-      setForm(toForm(task, defaultNotify));
+      setForm(toForm(task));
       setLoaded(true);
     }
-  }, [task, isNew, loaded, defaultNotify]);
+  }, [task, isNew, loaded]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const isOwner = !task || task.user_id === getCurrentUserId();
@@ -134,7 +140,7 @@ export default function TaskSheet() {
   const validate = () => {
     const e: typeof errors = {};
     if (!form.title.trim()) e.title = 'Vui lòng nhập tiêu đề';
-    if (form.date && !form.allDay && form.endTime && form.endTime < form.startTime) e.time = 'Giờ kết thúc phải sau giờ bắt đầu';
+    if (form.date && !form.allDay && form.startTime && form.endTime && form.endTime < form.startTime) e.time = 'Giờ kết thúc phải sau giờ bắt đầu';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -170,7 +176,7 @@ export default function TaskSheet() {
     const id = sheet.taskId;
     await deleteTask(id);
     closeSheet();
-    toast('Đã xoá công việc', { action: { label: 'Hoàn tác', onClick: () => void restoreTask(id) } });
+    toast('Đã xoá công việc', { icon: toastIcons.deleted, action: { label: 'Hoàn tác', onClick: () => void restoreTask(id) } });
   };
 
   const toggleNotify = async (v: boolean) => {
@@ -240,7 +246,7 @@ export default function TaskSheet() {
         <Textarea value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Mô tả, ghi chú…" rows={2} />
 
         {/* Ngày & giờ */}
-        <section className="space-y-3 rounded-xl border p-3">
+        <section className="space-y-3 rounded-2xl border bg-card p-3.5">
           <div className="flex items-center gap-2">
             <CalendarDays className="size-4 text-muted-foreground" />
             <Input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} className="h-10 flex-1" />
@@ -253,7 +259,7 @@ export default function TaskSheet() {
           {form.date && (
             <>
               <label className="flex items-center justify-between text-sm">
-                Cả ngày
+                Cả ngày (không đặt giờ)
                 <Switch checked={form.allDay} onCheckedChange={(v) => set('allDay', v)} label="Cả ngày" />
               </label>
               {!form.allDay && (
@@ -272,7 +278,7 @@ export default function TaskSheet() {
 
         {/* Lặp lại */}
         {form.date && (
-          <section className="space-y-3 rounded-xl border p-3">
+          <section className="space-y-3 rounded-2xl border bg-card p-3.5">
             <div className="flex items-center gap-2 text-sm font-medium">
               <Repeat className="size-4 text-muted-foreground" /> Lặp lại
               <span className="ml-auto text-xs font-normal text-muted-foreground">{describeRecurrence(previewRule)}</span>
@@ -322,7 +328,7 @@ export default function TaskSheet() {
 
         {/* Thông báo */}
         {form.date && (
-          <section className="space-y-3 rounded-xl border p-3">
+          <section className="space-y-3 rounded-2xl border bg-card p-3.5">
             <label className="flex items-center justify-between text-sm font-medium">
               <span className="flex items-center gap-2">
                 <Bell className="size-4 text-muted-foreground" /> Nhắc việc / báo thức
@@ -337,6 +343,9 @@ export default function TaskSheet() {
                   </option>
                 ))}
               </Select>
+            )}
+            {form.notify && (form.allDay || !form.startTime) && (
+              <p className="text-xs text-muted-foreground">Không đặt giờ nên sẽ nhắc theo giờ làm việc: {workShifts.map((s) => s.start).join(' hoặc ')}.</p>
             )}
           </section>
         )}

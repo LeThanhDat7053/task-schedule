@@ -2,7 +2,7 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { parseISO, startOfDay } from 'date-fns';
-import { ArrowLeft, SearchX, X } from 'lucide-react';
+import { ArrowLeft, Search, SearchX, X } from 'lucide-react';
 import { applyFilters, buildOccurrence, hasActiveFilters, occursOn } from '@/lib/recurrence';
 import { useAllTasks, useCategories } from '@/hooks/useTasks';
 import { useUIStore } from '@/stores/uiStore';
@@ -89,7 +89,7 @@ export default function SearchPage() {
       {results === null ? (
         <TaskListSkeleton />
       ) : !q.trim() && !hasActiveFilters(filters) ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Nhập từ khoá hoặc chọn bộ lọc để tìm kiếm.</p>
+        <EmptyState icon={<Search />} title="Tìm công việc" description="Nhập từ khoá hoặc chọn bộ lọc. Gõ không dấu cũng được." />
       ) : results.length === 0 ? (
         <EmptyState icon={<SearchX />} title="Không tìm thấy" description="Thử từ khoá khác hoặc bỏ bớt bộ lọc." />
       ) : (

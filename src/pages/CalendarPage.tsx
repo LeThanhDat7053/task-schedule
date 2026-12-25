@@ -1,5 +1,5 @@
 // Lịch: View Ngày / Tuần / Tháng
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { addDays, addMonths, endOfWeek, format, parseISO, startOfWeek } from 'date-fns';
 import { vi } from 'date-fns/locale';
@@ -8,13 +8,14 @@ import { toDateKey } from '@/lib/recurrence';
 import { useOccurrences } from '@/hooks/useTasks';
 import { useSettings } from '@/stores/settingsStore';
 import { useUIStore, type CalendarView } from '@/stores/uiStore';
+import { WeekStrip } from '@/components/calendar/DateStrip';
+import { useIsDayOff } from '@/components/calendar/shared';
 import { DayTimeline } from '@/components/calendar/DayTimeline';
 import { monthGridRange, MonthGrid } from '@/components/calendar/MonthGrid';
 import { WeekGrid } from '@/components/calendar/WeekGrid';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { FilterBar } from '@/components/tasks/FilterBar';
+import { FilterBar, FilterButton } from '@/components/tasks/FilterBar';
 import { SortableTaskList } from '@/components/tasks/SortableTaskList';
-import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/form';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 
@@ -26,6 +27,7 @@ export default function CalendarPage() {
   const setSelectedDate = useUIStore((s) => s.setSelectedDate);
   const goToday = useUIStore((s) => s.goToday);
   const filters = useUIStore((s) => s.filters);
+  const [showFilters, setShowFilters] = useState(false);
   const weekStartsOn = useSettings((s) => s.weekStartsOn);
 
   // Hỗ trợ deep link /calendar?view=month (shortcut trên màn hình chính)
@@ -39,6 +41,7 @@ export default function CalendarPage() {
   }, [params, setParams, setView]);
 
   const sel = parseISO(selected);
+  const selOff = useIsDayOff()(sel);
   const weekStart = startOfWeek(sel, { weekStartsOn });
   const range =
     view === 'day'
@@ -56,9 +59,9 @@ export default function CalendarPage() {
 
   const title =
     view === 'day'
-      ? format(sel, 'EEEE, dd/MM', { locale: vi })
+      ? format(sel, "EEEE, d 'tháng' M", { locale: vi })
       : view === 'week'
-        ? `${format(weekStart, 'dd/MM')} – ${format(addDays(weekStart, 6), 'dd/MM')}`
+        ? `${format(weekStart, 'd/M')} – ${format(addDays(weekStart, 6), 'd/M')}`
         : format(sel, "'Tháng' M, yyyy", { locale: vi });
 
   const dayList = occurrences.filter((o) => o.date === selected);
@@ -67,20 +70,13 @@ export default function CalendarPage() {
     <>
       <PageHeader
         subtitle="Lịch"
-        title={<span className="capitalize">{title}</span>}
-        actions={
-          <Button size="sm" variant="secondary" onClick={goToday}>
-            <CalendarCheck /> Hôm nay
-          </Button>
-        }
+        title={<span className="inline-block first-letter:uppercase">{title}</span>}
+        actions={<FilterButton open={showFilters} onToggle={() => setShowFilters((v) => !v)} />}
       />
 
       <div className="mb-3 flex items-center gap-2">
-        <button type="button" onClick={() => step(-1)} className="rounded-full p-2 hover:bg-muted" aria-label="Trước">
-          <ChevronLeft className="size-5" />
-        </button>
         <Segmented<CalendarView>
-          className="flex-1"
+          className="flex-1 lg:max-w-sm"
           value={view}
           onChange={setView}
           options={[
@@ -89,31 +85,48 @@ export default function CalendarPage() {
             { value: 'month', label: 'Tháng' },
           ]}
         />
-        <button type="button" onClick={() => step(1)} className="rounded-full p-2 hover:bg-muted" aria-label="Sau">
-          <ChevronRight className="size-5" />
-        </button>
+        <div className="flex h-11 shrink-0 items-center rounded-xl border bg-card shadow-xs lg:ml-auto">
+          <button type="button" onClick={() => step(-1)} className="flex h-full w-9 items-center justify-center rounded-l-xl hover:bg-muted" aria-label="Trước">
+            <ChevronLeft className="size-5" />
+          </button>
+          <button type="button" onClick={goToday} className="h-full px-1 text-[13px] font-semibold text-primary">
+            Hôm nay
+          </button>
+          <button type="button" onClick={() => step(1)} className="flex h-full w-9 items-center justify-center rounded-r-xl hover:bg-muted" aria-label="Sau">
+            <ChevronRight className="size-5" />
+          </button>
+        </div>
       </div>
 
-      <FilterBar className="mb-3" />
+      {showFilters && <FilterBar className="mb-3" />}
 
       {loading ? (
         <Skeleton className="h-96 w-full rounded-2xl" />
       ) : view === 'day' ? (
-        <DayTimeline date={selected} occurrences={dayList} />
+        <>
+          <WeekStrip arrows={false} className="mb-3" />
+          <DayTimeline date={selected} occurrences={dayList} />
+        </>
       ) : view === 'week' ? (
         <WeekGrid weekStart={weekStart} occurrences={occurrences} />
       ) : (
-        <>
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-5">
           <MonthGrid month={sel} occurrences={occurrences} selected={selected} onSelect={setSelectedDate} weekStartsOn={weekStartsOn} />
-          <h2 className="mb-2 mt-4 text-sm font-semibold capitalize text-muted-foreground">
-            {format(sel, 'EEEE, dd/MM', { locale: vi })} · {dayList.length} việc
-          </h2>
-          {dayList.length ? (
-            <SortableTaskList items={dayList} sortable={false} />
-          ) : (
-            <EmptyState className="py-6" icon={<CalendarCheck />} title="Không có việc nào" />
-          )}
-        </>
+          <section>
+            <div className="mb-2.5 mt-5 flex items-baseline justify-between lg:mt-1">
+              <h2 className="font-semibold first-letter:uppercase">{format(sel, "EEEE, d 'tháng' M", { locale: vi })}</h2>
+              <span className="text-[13px] text-muted-foreground">
+                {selOff && <span className="font-semibold text-rose-500">Ngày nghỉ · </span>}
+                {dayList.length} việc
+              </span>
+            </div>
+            {dayList.length ? (
+              <SortableTaskList items={dayList} sortable={false} />
+            ) : (
+              <EmptyState className="py-6" icon={<CalendarCheck />} title="Ngày này còn trống" description="Bấm nút + để thêm việc." />
+            )}
+          </section>
+        </div>
       )}
     </>
   );

@@ -58,6 +58,7 @@ interface PushPayload {
   url?: string;
   taskId?: string;
   priority?: string;
+  alarm?: boolean;
   vibrate?: number[];
 }
 
@@ -75,7 +76,7 @@ self.addEventListener('push', (event) => {
     icon: '/icons/pwa-192x192.png',
     badge: '/icons/pwa-64x64.png',
     vibrate: data.vibrate ?? [200, 100, 200],
-    requireInteraction: data.priority === 'high',
+    requireInteraction: data.alarm || data.priority === 'high',
     renotify: true,
     data: { url: data.url ?? '/', taskId: data.taskId },
     actions: [

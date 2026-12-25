@@ -17,7 +17,7 @@ export const SOUNDS = ['default', 'chime', 'bell', 'digital', 'none'] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
 export const SOUND_LABELS: Record<SoundName, string> = {
-  default: 'Mặc định (beep)',
+  default: 'Mặc định',
   chime: 'Chuông gió',
   bell: 'Chuông',
   digital: 'Đồng hồ điện tử',
@@ -50,6 +50,7 @@ export const haptic = {
 };
 
 let ctx: AudioContext | null = null;
+let volume = 1; // báo thức reo to hơn tin nhắn
 function audio(): AudioContext | null {
   try {
     const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -68,7 +69,7 @@ function tone(ac: AudioContext, freq: number, start: number, dur: number, type: 
   osc.type = type;
   osc.frequency.value = freq;
   gain.gain.setValueAtTime(0, ac.currentTime + start);
-  gain.gain.linearRampToValueAtTime(vol, ac.currentTime + start + 0.02);
+  gain.gain.linearRampToValueAtTime(Math.min(1, vol * volume), ac.currentTime + start + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + start + dur);
   osc.connect(gain).connect(ac.destination);
   osc.start(ac.currentTime + start);
@@ -99,4 +100,31 @@ export function playSound(name: SoundName) {
       tone(ac, 1000, 0, 0.18, 'sine');
       tone(ac, 1000, 0.25, 0.18, 'sine');
   }
+}
+
+/** Mở khoá âm thanh — gọi khi người dùng chạm vào trang. */
+export function unlockAudio() {
+  audio();
+}
+
+const RING_EVERY_MS = 2400;
+const RING_MAX_MS = 2 * 60_000; // tự im sau 2 phút, màn hình báo thức vẫn còn
+
+/** Reo + rung lặp lại. Trả về hàm dừng. "Im lặng" vẫn reo bằng tiếng đồng hồ, vì báo thức phải có tiếng. */
+export function startAlarmSound(name: SoundName): () => void {
+  const ring = () => {
+    vibrate(VIBRATION_PATTERNS.alarm);
+    if (audio()?.state !== 'running') return; // chưa được phép phát → không dồn tiếng lại
+    volume = 2.5;
+    playSound(name === 'none' ? 'digital' : name);
+    volume = 1;
+  };
+  ring();
+  const loop = setInterval(ring, RING_EVERY_MS);
+  const limit = setTimeout(() => clearInterval(loop), RING_MAX_MS);
+  return () => {
+    clearInterval(loop);
+    clearTimeout(limit);
+    vibrate(0);
+  };
 }

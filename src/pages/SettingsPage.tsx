@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import {
-  Bell, BellRing, Download, FileJson, FileSpreadsheet, LogOut, Monitor, Moon, Plus, RefreshCw, Share2, Smartphone, Sun, Trash2, Vibrate, Volume2, X,
+  AlarmClock, Bell, BellPlus, BellRing, CalendarDays, CalendarOff, Clock, MessageSquare, Download, FileJson, FileSpreadsheet, LogOut, Monitor, Moon, Palette, Plus, RefreshCw, Share2, Smartphone, Sun, Trash2, Vibrate, Volume2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -12,11 +12,12 @@ import { db } from '@/lib/db';
 import { getErrorMessage } from '@/lib/errors';
 import { exportCSV, exportJSON } from '@/lib/export';
 import { playSound, SOUND_LABELS, SOUNDS, vibrate, VIBRATION_LABELS, VIBRATION_PATTERNS, type SoundName, type VibrationName } from '@/lib/feedback';
-import { NOTIFY_OPTIONS } from '@/lib/utils';
+import { cn, NOTIFY_OPTIONS, WEEKDAY_SHORT } from '@/lib/utils';
+import { validateShifts, type WorkShift } from '@/lib/workTime';
 import { useAllTasks, useCategories, usePendingCount } from '@/hooks/useTasks';
 import { useInstallPrompt, useOnline } from '@/hooks/useSystem';
 import {
-  getPermission, getPushSubscription, pushSupported, requestPermission, sendTestNotification, subscribePush, syncNotificationSettings, unsubscribePush,
+  getPermission, getPushSubscription, pushSupported, requestPermission, sendTestNotification, subscribePush, syncNotificationSettings, testAlarm, unsubscribePush,
 } from '@/services/notifications';
 import { listCalendarSharesIn, listCalendarSharesOut, removeCalendarShare, shareCalendar } from '@/services/remote';
 import { fullResync, syncNow } from '@/services/sync';
@@ -36,17 +37,17 @@ export default function SettingsPage() {
 
   // Đẩy cài đặt thông báo lên server khi thay đổi (để Edge Function dùng)
   useEffect(() => {
-    if (!user || !navigator.onLine) return;
+    if (!user || !s.dirty || !navigator.onLine) return;
     const t = setTimeout(() => void syncNotificationSettings(user.id).catch(() => undefined), 800);
     return () => clearTimeout(t);
-  }, [user, s.notificationsEnabled, s.defaultNotifyBefore, s.sound, s.vibration, s.theme, s.weekStartsOn]);
+  }, [user, s]);
 
   return (
     <>
       <PageHeader subtitle="Tài khoản" title="Cài đặt" />
 
       <Card className="mb-5 flex items-center gap-3 p-4">
-        <div className="flex size-12 items-center justify-center rounded-full bg-gradient-to-br from-primary to-fuchsia-500 text-lg font-bold text-white">
+        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-lg font-bold text-primary-foreground">
           {name.charAt(0).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1">
@@ -68,10 +69,10 @@ export default function SettingsPage() {
       </Card>
 
       <Section title="Giao diện">
-        <Row label="Chủ đề">
+        <Row icon={<Palette />} label="Chủ đề">
           <Segmented<ThemeMode>
             size="sm"
-            className="w-56"
+            className="w-36"
             value={s.theme}
             onChange={(v) => s.set({ theme: v })}
             options={[
@@ -81,10 +82,10 @@ export default function SettingsPage() {
             ]}
           />
         </Row>
-        <Row label="Tuần bắt đầu từ">
+        <Row icon={<CalendarDays />} label="Tuần bắt đầu từ">
           <Segmented<'1' | '0'>
             size="sm"
-            className="w-44"
+            className="w-36"
             value={String(s.weekStartsOn) as '1' | '0'}
             onChange={(v) => s.set({ weekStartsOn: Number(v) as 0 | 1 })}
             options={[
@@ -93,11 +94,12 @@ export default function SettingsPage() {
             ]}
           />
         </Row>
-        <Row label="Rung khi thao tác (haptic)">
+        <Row icon={<Vibrate />} label="Rung khi thao tác">
           <Switch checked={s.hapticsEnabled} onCheckedChange={(v) => s.set({ hapticsEnabled: v })} />
         </Row>
       </Section>
 
+      <WorkTimeSection />
       <NotificationSection />
       <InstallSection />
       <SyncSection />
@@ -118,8 +120,8 @@ export default function SettingsPage() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-5">
-      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
-      <Card className="divide-y">{children}</Card>
+      <h2 className="mb-2 px-1 text-sm font-semibold">{title}</h2>
+      <Card className="divide-y overflow-hidden">{children}</Card>
     </section>
   );
 }
@@ -128,7 +130,7 @@ function Row({ label, hint, children, icon }: { label: ReactNode; hint?: ReactNo
   return (
     <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-3">
-        {icon && <span className="text-muted-foreground [&_svg]:size-4">{icon}</span>}
+        {icon && <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground [&_svg]:size-[1.125rem]">{icon}</span>}
         <div className="min-w-0">
           <p className="text-sm font-medium">{label}</p>
           {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
@@ -136,6 +138,63 @@ function Row({ label, hint, children, icon }: { label: ReactNode; hint?: ReactNo
       </div>
       <div className="shrink-0">{children}</div>
     </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- work time
+
+function WorkTimeSection() {
+  const s = useSettings();
+  const [draft, setDraft] = useState<WorkShift[]>(s.workShifts);
+  const error = validateShifts(draft);
+
+  // Cài đặt vừa được tải về từ server → cập nhật ô nhập
+  useEffect(() => setDraft(s.workShifts), [s.workShifts]);
+
+  const edit = (i: number, patch: Partial<WorkShift>) => {
+    const next = draft.map((x, j) => (j === i ? { ...x, ...patch } : x));
+    setDraft(next);
+    if (!validateShifts(next)) s.set({ workShifts: next });
+  };
+  const toggleDay = (d: number) => s.set({ daysOff: s.daysOff.includes(d) ? s.daysOff.filter((x) => x !== d) : [...s.daysOff, d].sort() });
+  const week = Array.from({ length: 7 }, (_, i) => (i + s.weekStartsOn) % 7);
+
+  return (
+    <Section title="Giờ làm việc & ngày nghỉ">
+      <div>
+        <Row icon={<Clock />} label="Giờ làm việc mặc định" hint="Việc không đặt giờ sẽ được nhắc theo giờ này" />
+        <div className="space-y-2.5 px-4 pb-4">
+          {draft.map((x, i) => (
+            <div key={i} className="flex items-center gap-1.5">
+              <span className="w-11 shrink-0 text-sm text-muted-foreground">{i === 0 ? 'Sáng' : 'Chiều'}</span>
+              <Input type="time" value={x.start} onChange={(e) => edit(i, { start: e.target.value })} aria-label={`Bắt đầu buổi ${i === 0 ? 'sáng' : 'chiều'}`} aria-invalid={!!error} className="h-10 min-w-0 px-1 text-center [&::-webkit-calendar-picker-indicator]:hidden" />
+              <span className="text-muted-foreground">–</span>
+              <Input type="time" value={x.end} onChange={(e) => edit(i, { end: e.target.value })} aria-label={`Kết thúc buổi ${i === 0 ? 'sáng' : 'chiều'}`} aria-invalid={!!error} className="h-10 min-w-0 px-1 text-center [&::-webkit-calendar-picker-indicator]:hidden" />
+            </div>
+          ))}
+          {error && <p className="text-xs text-destructive">{error} — chưa lưu.</p>}
+        </div>
+      </div>
+      <div>
+        <Row icon={<CalendarOff />} label="Ngày nghỉ hằng tuần" hint="Tự ghi “Nghỉ” và tô màu trên lịch" />
+        <div className="flex justify-between gap-1 px-4 pb-4">
+          {week.map((d) => {
+            const on = s.daysOff.includes(d);
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleDay(d)}
+                className={cn('size-10 rounded-full text-[13px] font-semibold transition-colors', on ? 'bg-rose-600 text-white' : 'bg-muted text-muted-foreground')}
+              >
+                {WEEKDAY_SHORT[d]}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </Section>
   );
 }
 
@@ -177,6 +236,22 @@ function NotificationSection() {
       <Row icon={<Bell />} label="Bật thông báo" hint="Tắt để tạm dừng mọi lời nhắc">
         <Switch checked={s.notificationsEnabled} onCheckedChange={(v) => s.set({ notificationsEnabled: v })} />
       </Row>
+      <Row icon={<MessageSquare />} label="Nhắc dạng tin" hint="Hiện thông báo một lần">
+        <Switch label="Nhắc dạng tin" checked={s.notifyMessage} disabled={!s.notificationsEnabled} onCheckedChange={(v) => s.set({ notifyMessage: v })} />
+      </Row>
+      <Row icon={<AlarmClock />} label="Nhắc dạng báo thức" hint="Reo liên tục đến khi tắt. App đóng thì chỉ hiện thông báo">
+        <Switch label="Nhắc dạng báo thức" checked={s.notifyAlarm} disabled={!s.notificationsEnabled} onCheckedChange={(v) => s.set({ notifyAlarm: v })} />
+      </Row>
+      <Row icon={<BellPlus />} label="Tự bật nhắc cho việc mới">
+        <Switch
+          label="Tự bật nhắc cho việc mới"
+          checked={s.autoNotify}
+          onCheckedChange={async (v) => {
+            s.set({ autoNotify: v });
+            if (v) setPerm(await requestPermission());
+          }}
+        />
+      </Row>
       <Row icon={<BellRing />} label="Quyền thông báo" hint={permLabel}>
         {perm === 'default' && (
           <Button size="sm" onClick={async () => setPerm(await requestPermission())}>
@@ -186,13 +261,13 @@ function NotificationSection() {
       </Row>
       <Row
         icon={<Smartphone />}
-        label="Nhắc cả khi app đóng (Web Push)"
-        hint={pushSupported ? 'Cần mạng; dùng Supabase Edge Function' : 'Trình duyệt chưa hỗ trợ. iPhone: thêm vào MH chính trước'}
+        label="Nhắc cả khi app đóng"
+        hint={pushSupported ? 'Cần có kết nối mạng' : 'Trình duyệt chưa hỗ trợ. iPhone: thêm vào MH chính trước'}
       >
         <Switch checked={pushOn} disabled={!pushSupported || busy} onCheckedChange={(v) => void togglePush(v)} />
       </Row>
-      <Row label="Nhắc trước mặc định">
-        <Select value={s.defaultNotifyBefore} onChange={(e) => s.set({ defaultNotifyBefore: Number(e.target.value) })} className="h-9 w-40 text-sm">
+      <Row icon={<Clock />} label="Nhắc trước">
+        <Select value={s.defaultNotifyBefore} onChange={(e) => s.set({ defaultNotifyBefore: Number(e.target.value) })} className="h-10 w-36 text-sm">
           {NOTIFY_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
@@ -206,7 +281,7 @@ function NotificationSection() {
             s.set({ sound: v });
             playSound(v);
           }}
-          className="h-9 w-40 text-sm"
+          className="h-10 w-36 text-sm"
         >
           {SOUNDS.map((x) => (
             <option key={x} value={x}>{SOUND_LABELS[x]}</option>
@@ -221,21 +296,23 @@ function NotificationSection() {
             s.set({ vibration: v });
             vibrate(VIBRATION_PATTERNS[v]);
           }}
-          className="h-9 w-40 text-sm"
+          className="h-10 w-36 text-sm"
         >
           {(Object.keys(VIBRATION_PATTERNS) as VibrationName[]).map((x) => (
             <option key={x} value={x}>{VIBRATION_LABELS[x]}</option>
           ))}
         </Select>
       </Row>
-      <div className="p-3">
+      <div className="grid grid-cols-2 gap-2 p-3">
         <Button
           variant="secondary"
-          className="w-full"
           disabled={perm !== 'granted'}
           onClick={() => void sendTestNotification()}
         >
-          <BellRing /> Gửi thông báo thử
+          <MessageSquare /> Thử tin
+        </Button>
+        <Button variant="secondary" onClick={testAlarm}>
+          <AlarmClock /> Thử báo thức
         </Button>
       </div>
     </Section>

@@ -87,10 +87,10 @@ async function pushTask(row: Task, baseVersion: number): Promise<AnyRow> {
   if (localNewer) {
     const { data: forced, error: e4 } = await supabase.from('tasks').update(payload).eq('id', row.id).select().single();
     if (e4) throw e4;
-    toast.info(`Xung đột "${row.title}": đã giữ bản sửa mới nhất trên thiết bị này`);
+    toast.info(`Xung đột "${row.title}"`, { description: 'Đã giữ bản sửa mới nhất trên thiết bị này.' });
     return forced as AnyRow;
   }
-  toast.info(`Xung đột "${row.title}": đã lấy bản mới hơn từ thiết bị khác`);
+  toast.info(`Xung đột "${row.title}"`, { description: 'Đã lấy bản mới hơn từ thiết bị khác.' });
   return server as AnyRow;
 }
 
@@ -174,7 +174,7 @@ async function pushOutbox() {
       const msg = getErrorMessage(err);
       if (attempts >= MAX_ATTEMPTS) {
         await db.outbox.delete(item.key);
-        toast.error(`Không thể đồng bộ "${row.title ?? row.name ?? ''}": ${msg}`);
+        toast.error(`Không thể đồng bộ "${row.title ?? row.name ?? ''}"`, { description: msg });
       } else {
         await db.outbox.update(item.key, { attempts, lastError: msg });
       }
