@@ -39,6 +39,7 @@ interface TaskRow {
   is_recurring: boolean;
   recurrence_rule: RecurrenceRule | null;
   completed_dates: string[];
+  tags: string[] | null;
   notify_before: number;
 }
 interface SettingsRow {
@@ -50,6 +51,7 @@ interface SettingsRow {
   work_shifts?: { start: string; end: string }[] | null;
   notify_message?: boolean;
   notify_alarm?: boolean;
+  places?: string[]; // 009: cơ sở / nơi làm
 }
 
 const DEFAULT_SHIFT_STARTS = [7 * 60 + 30, 13 * 60 + 30];
@@ -170,6 +172,12 @@ function reminderStarts(task: TaskRow, nowMs: number, offset: number, starts: nu
   });
 }
 
+/** "CS2 · Sự kiện" — khớp với titleWithPlace trong src/lib/presets.ts. */
+function titleWithPlace(task: TaskRow, places: string[] | undefined): string {
+  const at = (places ?? []).filter((p) => (task.tags ?? []).some((t) => t.toLowerCase() === p.toLowerCase()));
+  return at.length ? `${at.join(', ')} · ${task.title}` : task.title;
+}
+
 function formatTime(ms: number, offset: number): string {
   const d = new Date(ms + offset);
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
@@ -211,7 +219,7 @@ Deno.serve(async (req) => {
     const past = new Date(now - DAY_MS).toISOString();
     const { data: tasks, error: taskErr } = await supabase
       .from('tasks')
-      .select('id, user_id, title, description, start_time, all_day, created_at, priority, status, is_recurring, recurrence_rule, completed_dates, notify_before')
+      .select('id, user_id, title, description, start_time, all_day, created_at, priority, status, is_recurring, recurrence_rule, completed_dates, tags, notify_before')
       .eq('notify_enabled', true)
       .is('deleted_at', null)
       .neq('status', 'done')
@@ -246,7 +254,7 @@ Deno.serve(async (req) => {
       const mins = task.notify_before;
       const when = mins === 0 ? 'Bắt đầu ngay' : mins < 60 ? `Còn ${mins} phút` : `Còn ${Math.round(mins / 60)} giờ`;
       const payload = JSON.stringify({
-        title: task.title,
+        title: titleWithPlace(task, st?.places),
         body: `${task.all_day ? 'Việc hôm nay' : `${when} • ${formatTime(occ, offset)}`}${task.description ? ` — ${task.description.slice(0, 80)}` : ''}`,
         // Tag trùng với tag thông báo cục bộ ở client → không hiện 2 lần
         tag: `${task.id}:${occIso}`,

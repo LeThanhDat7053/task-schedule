@@ -15,7 +15,8 @@
 | 🔐 Auth | Email/mật khẩu, Google, quên mật khẩu, bảo vệ route |
 | ✅ Task | Tiêu đề, mô tả, ngày, giờ bắt đầu – kết thúc, cả ngày, ưu tiên, trạng thái, danh mục, tag, checklist, file đính kèm |
 | 🔁 Lặp lại | Hàng ngày / tuần (chọn thứ: “mỗi thứ 2, 4, 6”) / tháng, mỗi N lần, ngày kết thúc; hoàn thành riêng từng lần |
-| ⚡ Quick Add | `Họp 9h sáng mai`, `Gym 6h mỗi t2 t4 t6`, `Nộp báo cáo 25/12 chiều #work !`, `Uống thuốc 8h tối hàng ngày nhắc` · 🎤 nhập bằng giọng nói (vi-VN) |
+| 👆 Thêm nhanh | Nút **+**: bấm việc mẫu → cơ sở (CS1, CS2…) → ngày → Lưu. Danh sách tự thêm / xoá được |
+| ⚡ Quick Add | `Họp CS2 9h sáng mai`, `Gym 6h mỗi t2 t4 t6`, `Nộp báo cáo 25/12 chiều #work !`, `Uống thuốc 8h tối hàng ngày nhắc` · 🎤 nhập bằng giọng nói (vi-VN) |
 | 🗓️ Lịch | View Ngày (timeline theo giờ), Tuần (lưới 7 cột), Tháng; Hôm qua / Hôm nay / Ngày mai / chọn ngày; xem trước “Sáng mai có gì” |
 | 🔎 Tìm & lọc | Tìm không dấu (gõ “hop” ra “Họp”), lọc theo trạng thái / ưu tiên / tag / danh mục |
 | 🔔 Thông báo | Nhắc trước 0–1440 phút, bật/tắt toàn cục & theo task, Web Push khi app đóng, chọn âm thanh & kiểu rung |
@@ -52,6 +53,7 @@ Vào **SQL Editor → New query**, mở từng file trong `supabase/migrations/`
 | 6 | `006_enable_realtime.sql` | Bật Realtime cho các bảng |
 | 7 | `007_grant_table_privileges.sql` | Cấp quyền bảng cho người dùng đã đăng nhập và Edge Function |
 | 8 | `008_add_default_settings.sql` | Giờ làm việc, ngày nghỉ, kiểu nhắc (tin / báo thức). Chạy xong phải deploy lại Edge Function |
+| 9 | `009_add_quick_presets.sql` | Danh sách cơ sở và việc mẫu để bấm nhanh. Deploy lại Edge Function để thông báo ghi kèm cơ sở |
 
 - Mọi file đều **chạy lại được** (idempotent).
 - RLS được bật ngay khi tạo bảng (mặc định chặn tất cả) → giữa bước 1 và 4 không lộ dữ liệu, nhưng app chỉ chạy được **sau khi xong bước 4**.

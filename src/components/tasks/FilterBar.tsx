@@ -3,6 +3,8 @@ import { SlidersHorizontal, X } from 'lucide-react';
 import { hasActiveFilters } from '@/lib/recurrence';
 import { cn, PRIORITY_META, STATUS_META } from '@/lib/utils';
 import { useAllTags, useCategories } from '@/hooks/useTasks';
+import { canonicalTag } from '@/lib/presets';
+import { useSettings } from '@/stores/settingsStore';
 import { useUIStore } from '@/stores/uiStore';
 import { Chip } from '@/components/ui/misc';
 import type { Priority, TaskStatus } from '@/types';
@@ -36,7 +38,9 @@ export function FilterBar({ className }: { className?: string }) {
   const filters = useUIStore((s) => s.filters);
   const setFilters = useUIStore((s) => s.setFilters);
   const resetFilters = useUIStore((s) => s.resetFilters);
-  const tags = useAllTags();
+  const places = useSettings((s) => s.places);
+  const used = useAllTags();
+  const tags = [...places, ...used.filter((t) => !places.includes(canonicalTag(t, places)))]; // cơ sở luôn đứng đầu
   const categories = useCategories();
   const active = hasActiveFilters(filters);
 
@@ -69,7 +73,7 @@ export function FilterBar({ className }: { className?: string }) {
       {tags.length > 0 && <span className="mx-1 w-px shrink-0 bg-border" />}
       {tags.map((t) => (
         <Chip key={t} active={filters.tags.includes(t)} onClick={() => setFilters({ tags: toggle(filters.tags, t) })}>
-          #{t}
+          {places.includes(t) ? t : `#${t}`}
         </Chip>
       ))}
     </div>

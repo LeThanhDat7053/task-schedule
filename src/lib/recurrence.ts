@@ -110,7 +110,7 @@ export function applyFilters(list: TaskOccurrence[], f: TaskFilters): TaskOccurr
       if (!f.statuses.includes(status)) return false;
     }
     if (f.priorities.length && !f.priorities.includes(task.priority)) return false;
-    if (f.tags.length && !f.tags.some((t) => task.tags.includes(t))) return false;
+    if (f.tags.length && !f.tags.some((t) => task.tags.some((x) => x.toLowerCase() === t.toLowerCase()))) return false;
     if (f.categoryId && task.category_id !== f.categoryId) return false;
     return true;
   });

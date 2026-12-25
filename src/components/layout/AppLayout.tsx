@@ -4,9 +4,10 @@ import { LoaderCircle, RefreshCw } from 'lucide-react';
 import { addDays, startOfDay } from 'date-fns';
 import { usePullToRefresh } from '@/hooks/useGestures';
 import { useOccurrences } from '@/hooks/useTasks';
-import { scheduleLocalReminders } from '@/services/notifications';
+import { scheduleLocalReminders, syncNotificationSettings } from '@/services/notifications';
 import { syncNow } from '@/services/sync';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 import { useSettings } from '@/stores/settingsStore';
 import { useUIStore } from '@/stores/uiStore';
 import { TaskListSkeleton } from '@/components/ui/misc';
@@ -17,12 +18,14 @@ import { UpdatePrompt } from './UpdatePrompt';
 
 // Sheet tạo/sửa task khá nặng → lazy load (code splitting)
 const TaskSheet = lazy(() => import('@/components/tasks/TaskSheet'));
+const QuickCreateSheet = lazy(() => import('@/components/tasks/QuickCreateSheet'));
 const QuickActionsSheet = lazy(() => import('@/components/tasks/QuickActionsSheet'));
 
 export function AppLayout() {
   const refresh = useCallback(() => syncNow(), []);
   const { pull, refreshing, threshold } = usePullToRefresh(refresh);
   const sheetOpen = useUIStore((s) => s.sheet.open);
+  const quickCreate = useUIStore((s) => s.sheet.quick);
   const quickActions = useUIStore((s) => s.quickActions);
   const wide = useLocation().pathname === '/calendar'; // lịch tận dụng màn hình rộng
 
@@ -51,16 +54,29 @@ export function AppLayout() {
       <BottomNav />
 
       <Suspense fallback={null}>
-        {sheetOpen && <TaskSheet />}
+        {sheetOpen && (quickCreate ? <QuickCreateSheet /> : <TaskSheet />)}
         {quickActions && <QuickActionsSheet />}
       </Suspense>
 
       <UpdatePrompt />
+      <SettingsSync />
       <ReminderScheduler />
       <AlarmOverlay />
       <DeepLinkHandler />
     </div>
   );
+}
+
+/** Đẩy cài đặt lên server mỗi khi thay đổi (đổi được ở nhiều nơi, không chỉ trang Cài đặt). */
+function SettingsSync() {
+  const { user } = useAuth();
+  const s = useSettings();
+  useEffect(() => {
+    if (!user || !s.dirty || !navigator.onLine) return;
+    const t = setTimeout(() => void syncNotificationSettings(user.id).catch(() => undefined), 800);
+    return () => clearTimeout(t);
+  }, [user, s]);
+  return null;
 }
 
 /** Đặt lịch nhắc cục bộ cho 24h tới, tự cập nhật khi dữ liệu thay đổi. */

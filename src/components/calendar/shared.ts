@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'r
 import { PRIORITY_META } from '@/lib/utils';
 import { useCategories } from '@/hooks/useTasks';
 import { useSettings } from '@/stores/settingsStore';
+import { titleWithPlace } from '@/lib/presets';
 import { toMinutes } from '@/lib/workTime';
 import type { Task } from '@/types';
 import { minutesOfDay } from './layout';
@@ -15,6 +16,12 @@ export function useEventStyle() {
     (task: Task) => ({ '--ev': (task.category_id && colors.get(task.category_id)) || PRIORITY_META[task.priority].color }) as CSSProperties,
     [colors],
   );
+}
+
+/** Tên việc trên lịch, kèm cơ sở nếu có: "CS2 · Sự kiện". */
+export function useEventTitle() {
+  const places = useSettings((s) => s.places);
+  return useCallback((task: Task) => titleWithPlace(task, places), [places]);
 }
 
 /** Ngày này có phải ngày nghỉ hằng tuần (theo Cài đặt) không? */

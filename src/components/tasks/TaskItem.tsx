@@ -3,6 +3,7 @@ import { format, isBefore } from 'date-fns';
 import { Bell, Check, CheckCheck, Flag, ListChecks, Repeat, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { haptic } from '@/lib/feedback';
+import { placesOf } from '@/lib/presets';
 import { cn, PRIORITY_META, STATUS_META } from '@/lib/utils';
 import { useLongPress, useSwipe } from '@/hooks/useGestures';
 import { deleteTask, restoreTask, toggleOccurrenceDone } from '@/services/taskRepo';
@@ -30,6 +31,8 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
   const { task, done } = occ;
   const [popping, setPopping] = useState(false);
   const hapticsOn = useSettings((s) => s.hapticsEnabled);
+  const at = placesOf(task, useSettings((s) => s.places));
+  const otherTags = task.tags.filter((t) => !at.some((p) => p.toLowerCase() === t.toLowerCase()));
 
   const toggle = async () => {
     try {
@@ -134,6 +137,9 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
         <div className="min-w-0 flex-1">
           <p className={cn('line-clamp-2 font-medium leading-6', done && 'text-muted-foreground line-through')}>{task.title}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {at.map((p) => (
+              <Badge key={p} className="bg-accent font-semibold text-accent-foreground">{p}</Badge>
+            ))}
             {showDate && occ.start && <span>{format(occ.start, 'dd/MM')}</span>}
             {timeLabel(occ) && <span className={cn('font-medium tabular-nums', !done && 'text-foreground/75')}>{timeLabel(occ)}</span>}
             {overdue && <Badge className="bg-destructive/10 text-destructive">Quá giờ</Badge>}
@@ -154,7 +160,7 @@ export const TaskItem = memo(function TaskItem({ occ, subtasks, category, dragHa
                 {category.name}
               </span>
             )}
-            {task.tags.slice(0, 3).map((t) => (
+            {otherTags.slice(0, 3).map((t) => (
               <span key={t} className="text-primary/80">#{t}</span>
             ))}
           </div>

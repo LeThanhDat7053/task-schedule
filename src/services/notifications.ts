@@ -8,8 +8,10 @@
 //  gộp lại, người dùng không nhận 2 thông báo cho cùng 1 lần nhắc.
 // =============================================================================
 import { addHours, format } from 'date-fns';
+import { toast } from 'sonner';
 import { playSound, SOUNDS, vibrate, VIBRATION_PATTERNS, type VibrationName } from '@/lib/feedback';
 import { db } from '@/lib/db';
+import { titleWithPlace } from '@/lib/presets';
 import { supabase } from '@/lib/supabase';
 import { useSettings } from '@/stores/settingsStore';
 import type { TaskOccurrence } from '@/types';
@@ -29,6 +31,13 @@ export async function requestPermission(): Promise<NotificationPermission | 'uns
   if (!notificationSupported) return 'unsupported';
   if (Notification.permission !== 'default') return Notification.permission;
   return Notification.requestPermission();
+}
+
+/** Hỏi quyền khi người dùng bật nhắc cho một việc; báo nếu không được cấp. */
+export async function askNotifyPermission() {
+  const before = getPermission();
+  if (before === 'denied') toast.warning('Thông báo đang bị chặn trong cài đặt trình duyệt.');
+  else if (before === 'default' && (await requestPermission()) !== 'granted') toast.warning('Bạn chưa cấp quyền thông báo — sẽ không nhận được nhắc.');
 }
 
 export function occurrenceTag(occ: TaskOccurrence) {
@@ -89,17 +98,18 @@ function describeLead(mins: number) {
  */
 function fireReminder(occ: TaskOccurrence, lead: string) {
   const { task, end } = occ;
-  const { sound, vibration, notifyMessage, notifyAlarm } = useSettings.getState();
+  const { sound, vibration, notifyMessage, notifyAlarm, places } = useSettings.getState();
+  const title = titleWithPlace(task, places);
   const focused = document.visibilityState === 'visible' && document.hasFocus();
   const snooze = (minutes: number) => setTimeout(() => void remindAgain(occ), minutes * 60_000);
   const time = task.all_day || !occ.start ? 'Trong ngày' : `${format(occ.start, 'HH:mm')}${end ? ` – ${format(end, 'HH:mm')}` : ''}`;
 
   if (notifyAlarm) {
-    useAlarms.getState().ring({ id: occ.key, title: task.title, lead, time: format(new Date(), 'HH:mm'), occ, onSnooze: snooze });
+    useAlarms.getState().ring({ id: occ.key, title, lead, time: format(new Date(), 'HH:mm'), occ, onSnooze: snooze });
   }
   if (focused) {
     if (!notifyMessage) return;
-    showReminderToast(occ, lead, snooze);
+    showReminderToast(occ, title, lead, snooze);
     if (notifyAlarm) return; // báo thức đã reo
     playSound(sound);
     vibrate([...VIBRATION_PATTERNS[vibration]]);
@@ -107,7 +117,7 @@ function fireReminder(occ: TaskOccurrence, lead: string) {
   }
   if (!notifyMessage && !notifyAlarm) return;
   void showNotification(
-    task.title,
+    title,
     {
       body: `${lead} • ${time}${task.description ? `\n${task.description.slice(0, 80)}` : ''}`,
       tag: occurrenceTag(occ),
@@ -221,8 +231,9 @@ export async function unsubscribePush(): Promise<void> {
   await sub.unsubscribe();
 }
 
-/** Các cột thêm ở migration 008 — server chưa chạy 008 thì bỏ qua. */
+/** Các cột thêm ở migration 008, 009 — server chưa chạy thì bỏ qua. */
 const COLUMNS_008 = ['work_shifts', 'days_off', 'notify_message', 'notify_alarm', 'auto_notify'] as const;
+const COLUMNS_009 = ['places', 'quick_tasks'] as const;
 
 /**
  * Đồng bộ cài đặt với server (Edge Function cũng đọc bảng này).
@@ -259,21 +270,26 @@ export async function syncNotificationSettings(userId: string) {
     notify_message: s.notifyMessage,
     notify_alarm: s.notifyAlarm,
     auto_notify: s.autoNotify,
+    places: s.places,
+    quick_tasks: s.quickTasks,
   };
-  const { error } = await supabase.from('user_settings').upsert(row);
-  if (error?.code === 'PGRST204') {
-    // Chưa chạy 008: vẫn lưu các cài đặt cũ, giữ dirty để lần sau đẩy nốt cột mới
-    for (const c of COLUMNS_008) delete row[c];
-    const retry = await supabase.from('user_settings').upsert(row);
-    if (retry.error) throw retry.error;
-    return;
+  let { error } = await supabase.from('user_settings').upsert(row);
+  // Server thiếu cột (chưa chạy 009 / 008): bỏ dần cột mới để vẫn lưu được phần còn lại
+  let partial = false;
+  for (const columns of [COLUMNS_009, COLUMNS_008]) {
+    if (error?.code !== 'PGRST204') break;
+    partial = true;
+    for (const c of columns) delete row[c];
+    ({ error } = await supabase.from('user_settings').upsert(row));
   }
   if (error) throw error;
+  if (partial) return; // giữ dirty để lần sau đẩy nốt cột mới
   if (useSettings.getState() === s) useSettings.setState({ dirty: false });
 }
 
 function applyRemoteSettings(r: Record<string, unknown>) {
   const cur = useSettings.getState();
+  const list = (v: unknown, d: string[]) => (Array.isArray(v) ? (v as string[]) : d);
   const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
   const vib = (Object.keys(VIBRATION_PATTERNS) as VibrationName[]).find((k) => JSON.stringify(VIBRATION_PATTERNS[k]) === JSON.stringify(r.vibration_pattern));
   const shifts = r.work_shifts as WorkShift[] | undefined;
@@ -285,6 +301,8 @@ function applyRemoteSettings(r: Record<string, unknown>) {
     defaultNotifyBefore: typeof r.default_notify_before === 'number' ? r.default_notify_before : cur.defaultNotifyBefore,
     workShifts: Array.isArray(shifts) && shifts.length && !validateShifts(shifts) ? shifts : cur.workShifts,
     daysOff: Array.isArray(r.days_off) ? (r.days_off as number[]) : cur.daysOff,
+    places: list(r.places, cur.places),
+    quickTasks: list(r.quick_tasks, cur.quickTasks),
     sound: SOUNDS.find((x) => x === r.notification_sound) ?? cur.sound,
     vibration: vib ?? cur.vibration,
     weekStartsOn: r.week_starts_on === 0 || r.week_starts_on === 1 ? r.week_starts_on : cur.weekStartsOn,

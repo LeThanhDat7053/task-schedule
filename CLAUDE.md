@@ -8,7 +8,7 @@ Ghi chú cho Claude Code để tiếp tục làm việc ở các phiên sau. Ng�
 - `supabase-js` cần Node ≥ 22 → `netlify.toml` dùng `NODE_VERSION = "22"`.
 - Repo: `https://github.com/LeThanhDat7053/task-schedule.git` (nhánh `main`). Netlify: người dùng tự kết nối.
 - Supabase project ref: `mnqmnbhltucztedferbd`. Các bảng 001→005 đã có trên server; 007 cần người dùng chạy. Chưa rõ Edge Function đã deploy chưa.
-- File chỉ có ở máy (đã gitignore, không commit): `.env.local` (biến client), `.env.supabase.local` (secrets của Edge Function), `supabase/setup-all.local.sql` (gộp 001→008, đã điền project ref + CRON_SECRET).
+- File chỉ có ở máy (đã gitignore, không commit): `.env.local` (biến client), `.env.supabase.local` (secrets của Edge Function), `supabase/setup-all.local.sql` (gộp 001→009, đã điền project ref + CRON_SECRET).
 - Yêu cầu gốc của người dùng: xem `docs/ROADMAP.md` (phân tích + thứ tự ưu tiên + cấu trúc thư mục).
 
 ## Stack
@@ -22,12 +22,13 @@ Vite 6, React 19, TypeScript ~5.8 (strict), Tailwind v4 (`@tailwindcss/vite`, bi
 - **Việc không đặt giờ** (`all_day`): giờ nhắc tính từ giờ làm việc mặc định (`src/lib/workTime.ts` → `reminderStart`), Edge Function có bản sao logic `reminderStarts`. Hai kiểu nhắc bật/tắt độc lập: tin (`ReminderToast` / thông báo hệ thống) và báo thức (`AlarmOverlay` + `alarmStore`).
 - **Cài đặt** đồng bộ 2 chiều với `user_settings` qua cờ `dirty` trong `settingsStore` (đẩy nếu dirty, ngược lại kéo về).
 - **Quick Add tiếng Việt**: `src/lib/quickAdd.ts` (`parseQuickAdd`) — dùng ranh giới từ Unicode `(?<![\p{L}\p{N}])`; "t" trần chỉ khớp kèm số (`t2`…`t7`).
+- **Thêm nhanh**: `openNewTask` mở `QuickCreateSheet` (việc mẫu / cơ sở / ngày / giờ), nút "Chi tiết" → `openFullNewTask` (TaskSheet). Danh sách ở `settingsStore` (`places`, `quickTasks`), hàm ở `src/lib/presets.ts`. Cơ sở lưu vào `tasks.tags` (giữ chữ hoa, tag khác viết thường), hiện dạng "CS2 · Tên việc" trên lịch và lời nhắc (Edge Function có bản sao `titleWithPlace`).
 - **Bảo mật**: RLS mọi bảng + storage; helper SECURITY DEFINER (`can_view_task`, `can_edit_task`, `is_task_owner`, …) để tránh đệ quy policy; chia sẻ qua RPC `share_task_with_email` / `share_calendar_with_email`. Không bao giờ đưa service_role key hoặc VAPID private key vào env phía client (chỉ `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`).
 
 ## SQL migrations (`supabase/migrations/`)
 Chạy lần lượt trong Supabase SQL Editor, mỗi file idempotent, có header (phiên bản/mục đích/thứ tự):
-001 schema gốc → 002 sub_tasks + attachments + bucket → 003 chia sẻ → 004 RLS → 005 push + pg_cron (thay `YOUR_PROJECT_REF`, `YOUR_CRON_SECRET`) → 006 realtime → 007 GRANT quyền bảng (project Supabase mới không tự cấp; bảng mới phải tự GRANT cho `authenticated`/`service_role`) → 008 cài đặt mặc định (giờ làm, ngày nghỉ, kiểu nhắc; cần deploy lại Edge Function).
-Thay đổi schema mới → tạo file `009_…sql` mới theo cùng format, không sửa file cũ đã chạy.
+001 schema gốc → 002 sub_tasks + attachments + bucket → 003 chia sẻ → 004 RLS → 005 push + pg_cron (thay `YOUR_PROJECT_REF`, `YOUR_CRON_SECRET`) → 006 realtime → 007 GRANT quyền bảng (project Supabase mới không tự cấp; bảng mới phải tự GRANT cho `authenticated`/`service_role`) → 008 cài đặt mặc định (giờ làm, ngày nghỉ, kiểu nhắc; cần deploy lại Edge Function) → 009 danh sách bấm nhanh (`places`, `quick_tasks`; cũng cần deploy lại).
+Thay đổi schema mới → tạo file `010_…sql` mới theo cùng format, không sửa file cũ đã chạy.
 
 ## Quy ước
 - Icon lucide: dùng tên mới (CircleCheck, LoaderCircle, TriangleAlert, ChartColumn…), không dùng alias cũ.

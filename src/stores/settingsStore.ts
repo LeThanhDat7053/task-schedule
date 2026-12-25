@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { SoundName, VibrationName } from '@/lib/feedback';
+import { DEFAULT_PLACES, DEFAULT_QUICK_TASKS } from '@/lib/presets';
 import { DEFAULT_SHIFTS, type WorkShift } from '@/lib/workTime';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -14,6 +15,8 @@ interface SettingsState {
   defaultNotifyBefore: number;
   workShifts: WorkShift[]; // giờ làm việc mặc định → dùng để nhắc việc không đặt giờ
   daysOff: number[]; // ngày nghỉ hằng tuần (0 = CN … 6 = T7)
+  places: string[]; // cơ sở / nơi làm để bấm nhanh (lưu vào việc dưới dạng tag)
+  quickTasks: string[]; // tên việc mẫu để bấm nhanh
   sound: SoundName;
   vibration: VibrationName;
   weekStartsOn: 0 | 1;
@@ -34,6 +37,8 @@ export const useSettings = create<SettingsState>()(
       defaultNotifyBefore: 15,
       workShifts: DEFAULT_SHIFTS,
       daysOff: [0, 6],
+      places: DEFAULT_PLACES,
+      quickTasks: DEFAULT_QUICK_TASKS,
       sound: 'default',
       vibration: 'double',
       weekStartsOn: 1,

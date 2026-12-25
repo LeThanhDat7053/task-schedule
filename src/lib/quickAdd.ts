@@ -41,7 +41,8 @@ function tokenToWeekday(tok: string): number | null {
   return WEEKDAY_WORDS[v] ?? null;
 }
 
-export function parseQuickAdd(input: string, now: Date = new Date()): QuickAddResult {
+/** `places`: tên các cơ sở — gõ "sự kiện CS2" (không cần #) cũng gắn đúng cơ sở. */
+export function parseQuickAdd(input: string, now: Date = new Date(), places: string[] = []): QuickAddResult {
   let text = ` ${input.trim()} `;
   const cut = (re: RegExp) => {
     text = text.replace(re, ' ');
@@ -49,6 +50,16 @@ export function parseQuickAdd(input: string, now: Date = new Date()): QuickAddRe
 
   // ---- Tags (#work) -------------------------------------------------------
   const tags: string[] = [];
+  // Tên dài trước, để "CS1 mới" không bị hiểu thành "CS1"
+  for (const p of [...places].sort((a, b) => b.length - a.length)) {
+    const name = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const spoken = /^cs\s*(\d+)$/i.exec(p); // nói / gõ "cơ sở 2" = CS2
+    const re = new RegExp(`(?:(?:${B}(?:ở|tại|và)\\s+)|,\\s*)?${B}#?(?:${name}${spoken ? `|cơ\\s+sở\\s+${spoken[1]}` : ''})${E}`, 'giu');
+    text = text.replace(re, () => {
+      if (!tags.includes(p)) tags.push(p);
+      return ' ';
+    });
+  }
   text = text.replace(/#([\p{L}\p{N}_-]+)/gu, (_, t: string) => {
     tags.push(t.toLowerCase());
     return ' ';

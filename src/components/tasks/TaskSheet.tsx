@@ -5,10 +5,11 @@ import { Bell, CalendarDays, Clock, Plus, Repeat, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { haptic } from '@/lib/feedback';
 import { describeRecurrence } from '@/lib/recurrence';
+import { canonicalTag } from '@/lib/presets';
 import { DEFAULT_SHIFTS } from '@/lib/workTime';
 import { cn, NOTIFY_OPTIONS, PRIORITY_META, STATUS_META, uuid, WEEKDAY_SHORT } from '@/lib/utils';
 import { useCategories, useTask } from '@/hooks/useTasks';
-import { getPermission, requestPermission } from '@/services/notifications';
+import { askNotifyPermission } from '@/services/notifications';
 import { getCurrentUserId } from '@/services/session';
 import { addSubTask, createCategory, createTask, deleteTask, restoreTask, updateTask } from '@/services/taskRepo';
 import { useSettings } from '@/stores/settingsStore';
@@ -16,6 +17,7 @@ import { useUIStore } from '@/stores/uiStore';
 import type { Frequency, Priority, RecurrenceRule, Task, TaskStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
+import { Chip } from '@/components/ui/misc';
 import { Sheet } from '@/components/ui/sheet';
 import { toastIcons } from '@/components/ui/toaster';
 import { AttachmentSection } from './AttachmentSection';
@@ -113,6 +115,7 @@ function fromForm(f: FormState): Partial<Task> {
 export default function TaskSheet() {
   const { sheet, closeSheet } = useUIStore();
   const workShifts = useSettings((s) => s.workShifts);
+  const places = useSettings((s) => s.places);
   const task = useTask(sheet.taskId);
   const categories = useCategories();
   const isNew = !sheet.taskId;
@@ -179,18 +182,13 @@ export default function TaskSheet() {
     toast('Đã xoá công việc', { icon: toastIcons.deleted, action: { label: 'Hoàn tác', onClick: () => void restoreTask(id) } });
   };
 
-  const toggleNotify = async (v: boolean) => {
+  const toggleNotify = (v: boolean) => {
     set('notify', v);
-    if (v && getPermission() === 'default') {
-      const p = await requestPermission();
-      if (p !== 'granted') toast.warning('Bạn chưa cấp quyền thông báo — sẽ không nhận được nhắc.');
-    } else if (v && getPermission() === 'denied') {
-      toast.warning('Thông báo đang bị chặn trong cài đặt trình duyệt.');
-    }
+    if (v) void askNotifyPermission();
   };
 
   const addTag = () => {
-    const t = tagInput.trim().replace(/^#/, '').toLowerCase();
+    const t = canonicalTag(tagInput.trim().replace(/^#/, ''), places);
     if (t && !form.tags.includes(t)) set('tags', [...form.tags, t]);
     setTagInput('');
   };
@@ -333,7 +331,7 @@ export default function TaskSheet() {
               <span className="flex items-center gap-2">
                 <Bell className="size-4 text-muted-foreground" /> Nhắc việc / báo thức
               </span>
-              <Switch checked={form.notify} onCheckedChange={(v) => void toggleNotify(v)} label="Nhắc việc" />
+              <Switch checked={form.notify} onCheckedChange={toggleNotify} label="Nhắc việc" />
             </label>
             {form.notify && (
               <Select value={form.notifyBefore} onChange={(e) => set('notifyBefore', Number(e.target.value))}>
@@ -424,9 +422,21 @@ export default function TaskSheet() {
         </Field>
 
         {/* Tags */}
-        <Field label="Tags">
+        <Field label="Cơ sở & tag">
+          {places.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {places.map((p) => {
+                const on = form.tags.some((t) => canonicalTag(t, places) === p);
+                return (
+                  <Chip key={p} active={on} aria-pressed={on} onClick={() => set('tags', on ? form.tags.filter((t) => canonicalTag(t, places) !== p) : [...form.tags, p])}>
+                    {p}
+                  </Chip>
+                );
+              })}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border p-2">
-            {form.tags.map((t) => (
+            {form.tags.filter((t) => !places.includes(canonicalTag(t, places))).map((t) => (
               <button key={t} type="button" onClick={() => set('tags', form.tags.filter((x) => x !== t))} className="rounded-full bg-accent px-2.5 py-1 text-xs text-accent-foreground">
                 #{t} ✕
               </button>

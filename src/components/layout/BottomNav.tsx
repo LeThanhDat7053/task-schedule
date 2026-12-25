@@ -14,7 +14,6 @@ const items = [
 
 export function BottomNav() {
   const openNewTask = useUIStore((s) => s.openNewTask);
-  const selectedDate = useUIStore((s) => s.selectedDate);
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/85 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]">
@@ -28,10 +27,7 @@ export function BottomNav() {
                 aria-label="Thêm công việc"
                 onClick={() => {
                   haptic.light();
-                  const d = new Date(`${selectedDate}T00:00:00`);
-                  const now = new Date();
-                  d.setHours(now.getHours() + 1, 0, 0, 0);
-                  openNewTask({ start_time: d.toISOString() });
+                  openNewTask();
                 }}
                 className="-mt-8 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-background transition active:scale-90"
               >

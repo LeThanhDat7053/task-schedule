@@ -4,7 +4,7 @@ import { toDateKey } from '@/lib/recurrence';
 import { cn, WEEKDAY_SHORT } from '@/lib/utils';
 import { useSettings } from '@/stores/settingsStore';
 import type { TaskOccurrence } from '@/types';
-import { useEventStyle, useIsDayOff } from './shared';
+import { useEventStyle, useEventTitle, useIsDayOff } from './shared';
 
 const MAX_PILLS = 2;
 
@@ -21,6 +21,7 @@ export function MonthGrid({ month, occurrences, selected, onSelect, weekStartsOn
   weekStartsOn: 0 | 1;
 }) {
   const eventStyle = useEventStyle();
+  const eventTitle = useEventTitle();
   const isDayOff = useIsDayOff();
   const daysOff = useSettings((s) => s.daysOff);
   const { start } = monthGridRange(month, weekStartsOn);
@@ -82,7 +83,7 @@ export function MonthGrid({ month, occurrences, selected, onSelect, weekStartsOn
                     o.done && 'line-through opacity-50',
                   )}
                 >
-                  {o.task.title}
+                  {eventTitle(o.task)}
                 </span>
               ))}
               {list.length > MAX_PILLS && <span className="px-1 text-[10px] font-medium leading-3 text-muted-foreground lg:text-xs">+{list.length - MAX_PILLS}</span>}

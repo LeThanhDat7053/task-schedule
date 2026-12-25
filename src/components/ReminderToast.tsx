@@ -9,7 +9,7 @@ import type { TaskOccurrence } from '@/types';
 
 const SNOOZE_MIN = 5;
 
-export function showReminderToast(occ: TaskOccurrence, lead: string, onSnooze: (minutes: number) => void) {
+export function showReminderToast(occ: TaskOccurrence, title: string, lead: string, onSnooze: (minutes: number) => void) {
   const { task, start, end } = occ;
   const id = `reminder:${occ.key}`;
   const close = () => toast.dismiss(id);
@@ -33,7 +33,7 @@ export function showReminderToast(occ: TaskOccurrence, lead: string, onSnooze: (
               {lead}
               {task.priority === 'high' && <span className={cn('rounded-md px-1.5 py-0.5 text-[11px]', PRIORITY_META.high.chip)}>Ưu tiên cao</span>}
             </span>
-            <span className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug">{task.title}</span>
+            <span className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug">{title}</span>
             {start && !task.all_day && (
               <span className="mt-1 block text-[13px] text-muted-foreground">
                 {format(start, 'HH:mm')}

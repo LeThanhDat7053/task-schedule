@@ -6,13 +6,14 @@ import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
 import type { TaskOccurrence } from '@/types';
 import { layoutDay } from './layout';
-import { useEventStyle, useIsDayOff, useNowMinutes, useOffHours } from './shared';
+import { useEventStyle, useEventTitle, useIsDayOff, useNowMinutes, useOffHours } from './shared';
 
 const HOUR_H = 60;
 
 export function DayTimeline({ date, occurrences }: { date: string; occurrences: TaskOccurrence[] }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventStyle = useEventStyle();
+  const eventTitle = useEventTitle();
   const nowMin = useNowMinutes();
   const day = parseISO(date);
   const today = isToday(day);
@@ -50,7 +51,7 @@ export function DayTimeline({ date, occurrences }: { date: string; occurrences: 
                 onClick={() => openEditTask(o.task.id, o.date)}
                 className={cn('ev-soft block w-full truncate rounded-lg px-3 py-1.5 text-left text-[13px] font-semibold', o.done && 'line-through opacity-50')}
               >
-                {o.task.title}
+                {eventTitle(o.task)}
               </button>
             ))}
           </div>
@@ -94,7 +95,7 @@ export function DayTimeline({ date, occurrences }: { date: string; occurrences: 
                     width: `calc(${100 / cols}% - 4px)`,
                   }}
                 >
-                  <span className={cn('w-full text-[13px] font-semibold leading-snug', endMin - startMin >= 90 ? 'line-clamp-2' : 'truncate', occ.done && 'line-through')}>{occ.task.title}</span>
+                  <span className={cn('w-full text-[13px] font-semibold leading-snug', endMin - startMin >= 90 ? 'line-clamp-2' : 'truncate', occ.done && 'line-through')}>{eventTitle(occ.task)}</span>
                   {roomy && occ.start && (
                     <span className="flex w-full items-center gap-1.5 truncate text-xs opacity-80 [&_svg]:size-3 [&_svg]:shrink-0">
                       {format(occ.start, 'HH:mm')}

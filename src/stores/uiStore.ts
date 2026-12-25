@@ -10,6 +10,7 @@ const EMPTY_FILTERS: TaskFilters = { statuses: [], priorities: [], tags: [], cat
 
 interface SheetState {
   open: boolean;
+  quick: boolean; // true = bảng "Thêm nhanh", false = form đầy đủ
   taskId: string | null; // null = tạo mới
   occurrenceDate: string | null;
   draft: Partial<Task> | null; // giá trị điền sẵn khi tạo mới
@@ -31,6 +32,7 @@ interface UIState {
   setFilters: (f: Partial<TaskFilters>) => void;
   resetFilters: () => void;
   openNewTask: (draft?: Partial<Task>) => void;
+  openFullNewTask: (draft: Partial<Task>) => void;
   openEditTask: (taskId: string, occurrenceDate?: string | null) => void;
   closeSheet: () => void;
   openQuickActions: (taskId: string, date: string) => void;
@@ -44,7 +46,7 @@ export const useUIStore = create<UIState>()(
       calendarView: 'week',
       focusMode: false,
       filters: EMPTY_FILTERS,
-      sheet: { open: false, taskId: null, occurrenceDate: null, draft: null },
+      sheet: { open: false, quick: false, taskId: null, occurrenceDate: null, draft: null },
       quickActions: null,
 
       setSelectedDate: (d) => set({ selectedDate: d }),
@@ -54,9 +56,10 @@ export const useUIStore = create<UIState>()(
       setFocusMode: (v) => set({ focusMode: v }),
       setFilters: (f) => set({ filters: { ...get().filters, ...f } }),
       resetFilters: () => set({ filters: EMPTY_FILTERS }),
-      openNewTask: (draft) => set({ sheet: { open: true, taskId: null, occurrenceDate: null, draft: draft ?? null } }),
+      openNewTask: (draft) => set({ sheet: { open: true, quick: true, taskId: null, occurrenceDate: null, draft: draft ?? null } }),
+      openFullNewTask: (draft) => set({ sheet: { open: true, quick: false, taskId: null, occurrenceDate: null, draft } }),
       openEditTask: (taskId, occurrenceDate = null) =>
-        set({ sheet: { open: true, taskId, occurrenceDate, draft: null }, quickActions: null }),
+        set({ sheet: { open: true, quick: false, taskId, occurrenceDate, draft: null }, quickActions: null }),
       closeSheet: () => set({ sheet: { ...get().sheet, open: false } }),
       openQuickActions: (taskId, date) => set({ quickActions: { taskId, date } }),
       closeQuickActions: () => set({ quickActions: null }),

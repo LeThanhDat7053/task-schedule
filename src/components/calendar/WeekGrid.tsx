@@ -6,7 +6,7 @@ import { cn, WEEKDAY_SHORT } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
 import type { TaskOccurrence } from '@/types';
 import { layoutDay } from './layout';
-import { useEventStyle, useIsDayOff, useNowMinutes, useOffHours } from './shared';
+import { useEventStyle, useEventTitle, useIsDayOff, useNowMinutes, useOffHours } from './shared';
 
 const HOUR_H = 52;
 const COLS = 'grid grid-cols-[2.25rem_repeat(7,minmax(0,1fr))] lg:grid-cols-[3.25rem_repeat(7,minmax(0,1fr))]';
@@ -14,6 +14,7 @@ const COLS = 'grid grid-cols-[2.25rem_repeat(7,minmax(0,1fr))] lg:grid-cols-[3.2
 export function WeekGrid({ weekStart, occurrences }: { weekStart: Date; occurrences: TaskOccurrence[] }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventStyle = useEventStyle();
+  const eventTitle = useEventTitle();
   const nowMin = useNowMinutes();
   const isDayOff = useIsDayOff();
   const offHours = useOffHours();
@@ -68,10 +69,10 @@ export function WeekGrid({ weekStart, occurrences }: { weekStart: Date; occurren
                       type="button"
                       style={eventStyle(o.task)}
                       onClick={() => openEditTask(o.task.id, o.date)}
-                      title={o.task.title}
+                      title={eventTitle(o.task)}
                       className={cn('ev-soft block w-full overflow-hidden whitespace-nowrap rounded px-1 text-left text-[10px] font-medium leading-[1.125rem] lg:text-xs lg:leading-5', o.done && 'line-through opacity-50')}
                     >
-                      {o.task.title}
+                      {eventTitle(o.task)}
                     </button>
                   ))}
                   {list.length > 2 && (
@@ -128,9 +129,9 @@ export function WeekGrid({ weekStart, occurrences }: { weekStart: Date; occurren
                       left: `calc(${(col / cols) * 100}% + 1px)`,
                       width: `calc(${100 / cols}% - 2px)`,
                     }}
-                    title={occ.task.title}
+                    title={eventTitle(occ.task)}
                   >
-                    <span className="w-full lg:break-words">{occ.task.title}</span>
+                    <span className="w-full lg:break-words">{eventTitle(occ.task)}</span>
                     {occ.start && endMin - startMin >= 60 && <span className="hidden font-normal opacity-80 lg:block">{format(occ.start, 'HH:mm')}</span>}
                   </button>
                 ))}

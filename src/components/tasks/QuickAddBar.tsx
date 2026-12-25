@@ -17,15 +17,16 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
   const [busy, setBusy] = useState(false);
   const defaultNotify = useSettings((s) => s.defaultNotifyBefore);
   const autoNotify = useSettings((s) => s.autoNotify);
+  const places = useSettings((s) => s.places);
 
-  const parsed = useMemo(() => (text.trim().length > 1 ? parseQuickAdd(text) : null), [text]);
+  const parsed = useMemo(() => (text.trim().length > 1 ? parseQuickAdd(text, new Date(), places) : null), [text, places]);
 
   const submit = async (value = text) => {
     const v = value.trim();
     if (!v || busy) return;
     setBusy(true);
     try {
-      const p = parseQuickAdd(v);
+      const p = parseQuickAdd(v, new Date(), places);
       let start = p.start;
       let allDay = false;
       if (!start) {
@@ -75,7 +76,7 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
         <input
           value={speech.listening ? speech.interim || 'Đang nghe…' : text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="VD: Họp 9h sáng mai"
+          placeholder="VD: Họp CS2 9h sáng mai"
           className="h-10 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
           enterKeyHint="send"
           aria-label="Thêm công việc nhanh"

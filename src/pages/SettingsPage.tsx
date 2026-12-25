@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import {
-  AlarmClock, Bell, BellPlus, BellRing, CalendarDays, CalendarOff, Clock, MessageSquare, Download, FileJson, FileSpreadsheet, LogOut, Monitor, Moon, Palette, Plus, RefreshCw, Share2, Smartphone, Sun, Trash2, Vibrate, Volume2, X,
+  AlarmClock, Bell, BellPlus, BellRing, CalendarDays, CalendarOff, Clock, MessageSquare, Download, FileJson, FileSpreadsheet, ListPlus, LogOut, MapPin, Monitor, Moon, Palette, Plus, RefreshCw, Share2, Smartphone, Sun, Trash2, Vibrate, Volume2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -17,7 +17,7 @@ import { validateShifts, type WorkShift } from '@/lib/workTime';
 import { useAllTasks, useCategories, usePendingCount } from '@/hooks/useTasks';
 import { useInstallPrompt, useOnline } from '@/hooks/useSystem';
 import {
-  getPermission, getPushSubscription, pushSupported, requestPermission, sendTestNotification, subscribePush, syncNotificationSettings, testAlarm, unsubscribePush,
+  getPermission, getPushSubscription, pushSupported, requestPermission, sendTestNotification, subscribePush, testAlarm, unsubscribePush,
 } from '@/services/notifications';
 import { listCalendarSharesIn, listCalendarSharesOut, removeCalendarShare, shareCalendar } from '@/services/remote';
 import { fullResync, syncNow } from '@/services/sync';
@@ -29,18 +29,12 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input, Segmented, Select, Switch } from '@/components/ui/form';
 import { Card } from '@/components/ui/misc';
+import { PresetPicker } from '@/components/tasks/PresetPicker';
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
   const s = useSettings();
   const name = (user?.user_metadata?.display_name as string | undefined) || user?.email?.split('@')[0] || 'Bạn';
-
-  // Đẩy cài đặt thông báo lên server khi thay đổi (để Edge Function dùng)
-  useEffect(() => {
-    if (!user || !s.dirty || !navigator.onLine) return;
-    const t = setTimeout(() => void syncNotificationSettings(user.id).catch(() => undefined), 800);
-    return () => clearTimeout(t);
-  }, [user, s]);
 
   return (
     <>
@@ -99,6 +93,7 @@ export default function SettingsPage() {
         </Row>
       </Section>
 
+      <PresetSection />
       <WorkTimeSection />
       <NotificationSection />
       <InstallSection />
@@ -138,6 +133,28 @@ function Row({ label, hint, children, icon }: { label: ReactNode; hint?: ReactNo
       </div>
       <div className="shrink-0">{children}</div>
     </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- quick presets
+
+function PresetSection() {
+  const { places, quickTasks, set } = useSettings();
+  return (
+    <Section title="Thêm nhanh">
+      <div>
+        <Row icon={<MapPin />} label="Cơ sở / nơi làm" hint="Bấm vào mục để xoá. Việc đã lưu không bị đổi" />
+        <div className="px-4 pb-4">
+          <PresetPicker editing items={places} onItemsChange={(v) => set({ places: v })} maxLength={30} placeholder="Thêm cơ sở" />
+        </div>
+      </div>
+      <div>
+        <Row icon={<ListPlus />} label="Việc mẫu" hint="Hiện sẵn khi bấm nút +" />
+        <div className="px-4 pb-4">
+          <PresetPicker editing items={quickTasks} onItemsChange={(v) => set({ quickTasks: v })} maxLength={100} placeholder="Thêm việc mẫu" />
+        </div>
+      </div>
+    </Section>
   );
 }
 
