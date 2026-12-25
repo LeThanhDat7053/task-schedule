@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Lịch Việc — Task & Schedule</title>
+    <meta name="description" content="Lịch & ghi chú công việc: kế hoạch hôm nay, ngày mai, nhắc việc, hoạt động offline." />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+
+    <!-- PWA / iOS -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Lịch Việc" />
+
+    <!-- Áp theme trước khi React render để tránh nháy trắng -->
+    <script>
+      (function () {
+        try {
+          var s = JSON.parse(localStorage.getItem('tsp-settings') || '{}');
+          var t = (s.state && s.state.theme) || 'system';
+          var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      /* Splash screen hiển thị tới khi app mount */
+      #splash {
+        position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 16px; background: #f8fafc; z-index: 9999;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #4f46e5;
+      }
+      .dark #splash { background: #0f172a; color: #a5b4fc; }
+      #splash img { width: 88px; height: 88px; border-radius: 22px; box-shadow: 0 12px 40px rgba(79,70,229,.35);
+        animation: pop .6s cubic-bezier(.2,.9,.3,1.3) both; }
+      #splash span { font-weight: 600; letter-spacing: .02em; opacity: .85; }
+      @keyframes pop { from { transform: scale(.6); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+    </style>
+  </head>
+  <body>
+    <div id="splash"><img src="/icons/pwa-192x192.png" alt="" /><span>Lịch Việc</span></div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
