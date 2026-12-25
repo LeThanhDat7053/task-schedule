@@ -50,6 +50,7 @@ Vào **SQL Editor → New query**, mở từng file trong `supabase/migrations/`
 | 4 | `004_add_rls_policies.sql` | **Toàn bộ RLS policies** (bảng + Storage) |
 | 5 | `005_add_push_notifications.sql` | push_subscriptions, notification_log, lịch pg_cron (xem 2.5) |
 | 6 | `006_enable_realtime.sql` | Bật Realtime cho các bảng |
+| 7 | `007_grant_table_privileges.sql` | Cấp quyền bảng cho người dùng đã đăng nhập và Edge Function |
 
 - Mọi file đều **chạy lại được** (idempotent).
 - RLS được bật ngay khi tạo bảng (mặc định chặn tất cả) → giữa bước 1 và 4 không lộ dữ liệu, nhưng app chỉ chạy được **sau khi xong bước 4**.
@@ -195,7 +196,8 @@ UI (React) ──useLiveQuery──▶ IndexedDB (Dexie) ◀── taskRepo (ghi
 | Triệu chứng | Cách xử lý |
 |---|---|
 | Màn hình “Chưa cấu hình Supabase” | Thiếu `.env.local` hoặc biến trên Netlify → thêm biến rồi chạy lại / deploy lại |
-| `permission denied` / `row-level security` | Chưa chạy `004_add_rls_policies.sql` |
+| `permission denied for table …` | Chưa chạy `007_grant_table_privileges.sql` |
+| `row-level security` | Chưa chạy `004_add_rls_policies.sql` |
 | Đăng nhập Google quay về trang lỗi | Kiểm tra Redirect URLs trong Supabase và redirect URI trong Google Console |
 | Không nhận push khi app đóng | Xem log Edge Function; kiểm tra cron job đã thay `YOUR_PROJECT_REF`/`YOUR_CRON_SECRET`; iOS phải cài PWA trước |
 | Không thấy bản mới sau khi deploy | Đóng hết tab rồi mở lại, hoặc bấm “Cập nhật” trên thông báo có phiên bản mới |

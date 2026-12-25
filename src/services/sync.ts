@@ -113,7 +113,36 @@ async function finalize(item: OutboxItem, sent: AnyRow, server: AnyRow) {
   });
 }
 
+/** Server chưa GRANT quyền bảng (lỗi cấu hình, khác với RLS từ chối 1 dòng cụ thể). */
+function isMissingGrant(err: unknown): boolean {
+  const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : '';
+  return /permission denied for (table|schema)/i.test(msg);
+}
+
+/**
+ * Chạy 1 lần: đưa lại vào outbox các dòng từng bị loại khi server thiếu GRANT.
+ * Chỉ xét bảng chưa từng pull được dòng nào ⇒ mọi dòng local đều do máy này tạo,
+ * nên không có nguy cơ ghi đè dữ liệu mới hơn trên server.
+ */
+async function requeueDroppedRows() {
+  const flag = 'requeuedDroppedRows';
+  if (await getMeta<boolean>(flag)) return;
+  await db.transaction('rw', [db.tasks, db.subTasks, db.categories, db.outbox, db.meta], async () => {
+    for (const table of TABLE_ORDER) {
+      if (await getMeta<string>(`lastPulled:${table}`)) continue;
+      for (const row of await localTable(table).toArray()) {
+        const key = `${table}:${row.id}`;
+        if (await db.outbox.get(key)) continue;
+        const baseVersion = table === 'tasks' && row.version > 0 ? (row.version as number) : undefined;
+        await db.outbox.put({ key, table, rowId: row.id, baseVersion, createdAt: Date.now(), attempts: 0 });
+      }
+    }
+    await setMeta(flag, true);
+  });
+}
+
 async function pushOutbox() {
+  await requeueDroppedRows();
   const items = (await db.outbox.toArray()).sort(
     (a, b) => TABLE_ORDER.indexOf(a.table) - TABLE_ORDER.indexOf(b.table) || a.createdAt - b.createdAt,
   );
@@ -140,6 +169,7 @@ async function pushOutbox() {
       await finalize(item, row, server);
     } catch (err) {
       if (isNetworkError(err)) throw err; // mất mạng → dừng, thử lại sau
+      if (isMissingGrant(err)) throw err; // lỗi cấu hình server → giữ nguyên outbox, không mất thay đổi
       const attempts = item.attempts + 1;
       const msg = getErrorMessage(err);
       if (attempts >= MAX_ATTEMPTS) {

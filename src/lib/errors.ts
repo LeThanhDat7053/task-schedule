@@ -7,6 +7,7 @@ const MESSAGES: [RegExp, string][] = [
   [/password should be at least/i, 'Mật khẩu phải có ít nhất 6 ký tự.'],
   [/rate limit|too many requests/i, 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.'],
   [/jwt expired|invalid jwt|refresh token/i, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'],
+  [/permission denied for (table|schema)/i, 'Máy chủ chưa cấp quyền truy cập bảng dữ liệu (cần chạy file SQL 007).'],
   [/row-level security|permission denied|42501/i, 'Bạn không có quyền thực hiện thao tác này.'],
   [/failed to fetch|networkerror|network request failed|load failed/i, 'Không có kết nối mạng.'],
   [/payload too large|exceeded the maximum allowed size/i, 'File quá lớn (tối đa 10 MB).'],

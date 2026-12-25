@@ -7,8 +7,8 @@ Ghi chú cho Claude Code để tiếp tục làm việc ở các phiên sau. Ng�
 - Đã cài Node 26, npm 11, git. `npm install`, typecheck và build đều qua; trang đăng nhập đã mở thử được. **Chưa test** với dữ liệu thật (đăng nhập, sync, push).
 - `supabase-js` cần Node ≥ 22 → `netlify.toml` dùng `NODE_VERSION = "22"`.
 - Repo: `https://github.com/LeThanhDat7053/task-schedule.git` (nhánh `main`). Netlify: người dùng tự kết nối.
-- Supabase project ref: `mnqmnbhltucztedferbd`. Tính đến 2026-12-25 **chưa chạy SQL, chưa deploy Edge Function**.
-- File chỉ có ở máy (đã gitignore, không commit): `.env.local` (biến client), `.env.supabase.local` (secrets của Edge Function), `supabase/setup-all.local.sql` (gộp 001→006, đã điền project ref + CRON_SECRET).
+- Supabase project ref: `mnqmnbhltucztedferbd`. Các bảng 001→005 đã có trên server; 007 cần người dùng chạy. Chưa rõ Edge Function đã deploy chưa.
+- File chỉ có ở máy (đã gitignore, không commit): `.env.local` (biến client), `.env.supabase.local` (secrets của Edge Function), `supabase/setup-all.local.sql` (gộp 001→007, đã điền project ref + CRON_SECRET).
 - Yêu cầu gốc của người dùng: xem `docs/ROADMAP.md` (phân tích + thứ tự ưu tiên + cấu trúc thư mục).
 
 ## Stack
@@ -24,8 +24,8 @@ Vite 6, React 19, TypeScript ~5.8 (strict), Tailwind v4 (`@tailwindcss/vite`, bi
 
 ## SQL migrations (`supabase/migrations/`)
 Chạy lần lượt trong Supabase SQL Editor, mỗi file idempotent, có header (phiên bản/mục đích/thứ tự):
-001 schema gốc → 002 sub_tasks + attachments + bucket → 003 chia sẻ → 004 RLS → 005 push + pg_cron (thay `YOUR_PROJECT_REF`, `YOUR_CRON_SECRET`) → 006 realtime.
-Thay đổi schema mới → tạo file `007_…sql` mới theo cùng format, không sửa file cũ đã chạy.
+001 schema gốc → 002 sub_tasks + attachments + bucket → 003 chia sẻ → 004 RLS → 005 push + pg_cron (thay `YOUR_PROJECT_REF`, `YOUR_CRON_SECRET`) → 006 realtime → 007 GRANT quyền bảng (project Supabase mới không tự cấp; bảng mới phải tự GRANT cho `authenticated`/`service_role`).
+Thay đổi schema mới → tạo file `008_…sql` mới theo cùng format, không sửa file cũ đã chạy.
 
 ## Quy ước
 - Icon lucide: dùng tên mới (CircleCheck, LoaderCircle, TriangleAlert, ChartColumn…), không dùng alias cũ.
