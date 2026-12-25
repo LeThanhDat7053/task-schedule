@@ -18,28 +18,24 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
   const defaultNotify = useSettings((s) => s.defaultNotifyBefore);
   const autoNotify = useSettings((s) => s.autoNotify);
   const places = useSettings((s) => s.places);
+  const shifts = useSettings((s) => s.workShifts);
 
-  const parsed = useMemo(() => (text.trim().length > 1 ? parseQuickAdd(text, new Date(), places) : null), [text, places]);
+  const parsed = useMemo(() => (text.trim().length > 1 ? parseQuickAdd(text, new Date(), places, shifts) : null), [text, places, shifts]);
 
   const submit = async (value = text) => {
     const v = value.trim();
     if (!v || busy) return;
     setBusy(true);
     try {
-      const p = parseQuickAdd(v, new Date(), places);
-      let start = p.start;
-      let allDay = false;
-      if (!start) {
-        // Không có ngày/giờ → task cả ngày vào ngày đang xem
-        start = new Date(`${defaultDate}T00:00:00`);
-        allDay = true;
-      }
+      const p = parseQuickAdd(v, new Date(), places, shifts);
+      // Không có ngày → ngày đang xem; không có giờ → việc cả ngày, nhắc theo giờ làm việc
+      const start = p.start ?? new Date(`${defaultDate}T00:00:00`);
       const end = p.hasTime ? new Date(start.getTime() + 60 * 60_000) : null;
       await createTask({
         title: p.title,
         start_time: start.toISOString(),
         end_time: end?.toISOString() ?? null,
-        all_day: allDay,
+        all_day: !p.hasTime,
         priority: p.priority ?? 'medium',
         tags: p.tags,
         is_recurring: !!p.recurrence,
@@ -49,7 +45,7 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
       });
       haptic.success();
       toast.success('Đã thêm', {
-        description: `${p.title}${p.hasTime ? ` • ${format(start, "HH:mm EEEE dd/MM", { locale: vi })}` : ''}`,
+        description: `${p.title} • ${format(start, p.hasTime ? 'HH:mm EEEE dd/MM' : "'Cả ngày' EEEE dd/MM", { locale: vi })}`,
       });
       setText('');
     } catch (e) {
@@ -111,7 +107,7 @@ export function QuickAddBar({ defaultDate }: { defaultDate: string }) {
         <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto px-1 text-xs animate-fade-in">
           <PreviewChip icon={<CalendarClock />}>
             {parsed.start
-              ? format(parsed.start, parsed.hasTime ? "HH:mm, EEEE dd/MM" : 'EEEE dd/MM', { locale: vi })
+              ? format(parsed.start, parsed.hasTime ? 'HH:mm, EEEE dd/MM' : "'Cả ngày', EEEE dd/MM", { locale: vi })
               : 'Cả ngày • ngày đang xem'}
           </PreviewChip>
           {parsed.recurrence && <PreviewChip icon={<Repeat />}>{describeRecurrence(parsed.recurrence)}</PreviewChip>}

@@ -3,14 +3,17 @@
 //   "Họp 9h sáng mai"                → Họp, ngày mai 09:00
 //   "Gọi khách 14:30 thứ 6 !"        → ưu tiên cao, thứ 6 tới 14:30
 //   "Tập gym 6h mỗi thứ 2, 4, 6"     → lặp hàng tuần T2/T4/T6
-//   "Nộp báo cáo 25/12 chiều #work"  → 25/12 14:00, tag "work"
+//   "Nộp báo cáo 25/12 chiều #work"  → 25/12 đầu ca chiều, tag "work"
+//   "Trực phòng máy thứ 2 cả ngày"   → thứ 2, không đặt giờ (nhắc theo giờ làm việc)
 //   "Uống thuốc 8h tối hàng ngày nhắc" → lặp hàng ngày, bật nhắc
 // =============================================================================
 import { addDays, startOfDay } from 'date-fns';
 import type { Priority, RecurrenceRule } from '@/types';
+import { DEFAULT_SHIFTS, toMinutes, type WorkShift } from './workTime';
 
 export interface QuickAddResult {
   title: string;
+  /** 00:00 của ngày đó nếu hasTime = false */
   start: Date | null;
   hasTime: boolean;
   recurrence: RecurrenceRule | null;
@@ -41,8 +44,11 @@ function tokenToWeekday(tok: string): number | null {
   return WEEKDAY_WORDS[v] ?? null;
 }
 
-/** `places`: tên các cơ sở — gõ "sự kiện CS2" (không cần #) cũng gắn đúng cơ sở. */
-export function parseQuickAdd(input: string, now: Date = new Date(), places: string[] = []): QuickAddResult {
+/**
+ * `places`: tên các cơ sở — gõ "sự kiện CS2" (không cần #) cũng gắn đúng cơ sở.
+ * `shifts`: giờ làm việc — "sáng" / "chiều" không kèm giờ thì lấy giờ đầu ca.
+ */
+export function parseQuickAdd(input: string, now: Date = new Date(), places: string[] = [], shifts: WorkShift[] = DEFAULT_SHIFTS): QuickAddResult {
   let text = ` ${input.trim()} `;
   const cut = (re: RegExp) => {
     text = text.replace(re, ' ');
@@ -80,6 +86,9 @@ export function parseQuickAdd(input: string, now: Date = new Date(), places: str
     notify = true;
     cut(word('nhắc(?:\\s+(?:tôi|mình|em|anh))?|báo thức|remind(?: me)?', 'giu'));
   }
+
+  // "cả ngày" = không đặt giờ. Cắt trước phần ngày: "cả ngày mai" còn lại "mai"
+  cut(word('(?:làm\\s+)?(?:cả|nguyên|suốt)\\s+ngày', 'giu'));
 
   // ---- Lặp lại ------------------------------------------------------------
   let recurrence: RecurrenceRule | null = null;
@@ -193,7 +202,11 @@ export function parseQuickAdd(input: string, now: Date = new Date(), places: str
 
   if (period) {
     if (hour === null) {
-      hour = PERIOD_DEFAULT_HOUR[period] ?? null;
+      const morning = period === 'sáng';
+      const shift = morning || period === 'chiều' ? shifts.find((s) => toMinutes(s.start) < 720 === morning) : undefined;
+      const at = shift ? toMinutes(shift.start) : PERIOD_DEFAULT_HOUR[period] * 60;
+      hour = Math.floor(at / 60);
+      minute = at % 60;
     } else if ((period === 'chiều' || period === 'tối' || period === 'pm') && hour < 12) {
       hour += 12;
     } else if (period === 'trưa' && hour < 6) {
@@ -212,7 +225,7 @@ export function parseQuickAdd(input: string, now: Date = new Date(), places: str
   const hasTime = hour !== null;
   if (day || hasTime || recurrence) {
     start = new Date(day ?? today);
-    start.setHours(hour ?? 9, minute, 0, 0);
+    start.setHours(hour ?? 0, minute, 0, 0);
   }
   if (recurrence?.freq === 'weekly' && !recurrence.byWeekday?.length && start) {
     recurrence.byWeekday = [start.getDay()];
